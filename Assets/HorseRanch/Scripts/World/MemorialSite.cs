@@ -17,6 +17,9 @@ namespace HorseRanch
         public Vector2Int StandCell { get { return standCell; } }
 
         public void ShowTrophy(bool on) { trophy.enabled = on; }
+        /// <summary>엔딩 연출: 들고 올라갈 트로피 그림과 놓일 자리</summary>
+        public Sprite TrophySprite { get { return trophy.sprite; } }
+        public Vector3 TrophyPosition { get { return trophy.transform.position; } }
         public void ShowMom(bool on) { mom.SetActive(on); }
 
 #if UNITY_EDITOR

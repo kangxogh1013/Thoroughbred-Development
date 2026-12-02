@@ -7,7 +7,7 @@ using UnityEngine.UI;
 
 namespace HorseRanch
 {
-    public enum WindowId { Stable = 0, Shop = 1, Breed = 2, Achievements = 3, Inventory = 4, Bet = 5, Exchange = 6, Entry = 7, Bulletin = 8, Map = 9, Market = 10, Records = 11, Slot = 12 }
+    public enum WindowId { Stable = 0, Shop = 1, Breed = 2, Achievements = 3, Inventory = 4, Bet = 5, Exchange = 6, Entry = 7, Bulletin = 8, Map = 9, Market = 10, Records = 11, Slot = 12, Fishing = 13 }
 
     /// <summary>
     /// 마을 탐험형 UI 총괄: HUD, 상호작용 안내, 대화창, 기능 창, 경주 관람, 화면 전환(페이드), 게임 이벤트 연결.
@@ -40,7 +40,7 @@ namespace HorseRanch
         [Header("구역 분위기 (도박장 말풍선)")]
         [SerializeField] private SpeechBubble bubble;
         [Tooltip("도박장 손님이 소리치는 간격 (초, 최소~최대)")]
-        [SerializeField] private Vector2 hallShoutInterval = new Vector2(0.6f, 1.6f);
+        [SerializeField] private Vector2 hallShoutInterval = new Vector2(0.3f, 0.8f);
         [Tooltip("마구간 말 소리 간격 (초, 최소~최대)")]
         [SerializeField] private Vector2 barnSoundInterval = new Vector2(4f, 9f);
         [Tooltip("경주 중 관중 함성 간격 (초, 최소~최대)")]
@@ -84,7 +84,7 @@ namespace HorseRanch
         public bool IsFading { get { return fadeT >= 0f; } }
         public bool IsBusy
         {
-            get { return openWindow >= 0 || dialogue.IsOpen || modal.IsOpen || race.IsPlaying || IsFading || search.IsOpen || title.IsOpen || settings.IsOpen || cutscene.IsOpen || inEnding; }
+            get { return openWindow >= 0 || dialogue.IsOpen || modal.IsOpen || race.IsPlaying || IsFading || search.IsOpen || title.IsOpen || settings.IsOpen || cutscene.IsOpen || inEnding || (cinema != null && cinema.Playing); }
         }
         /// <summary>커피 효과: Shift 없이도 달리기 속도</summary>
         public bool FastWalk { get { return Game != null && Game.HasCoffee; } }
@@ -157,8 +157,8 @@ namespace HorseRanch
                 RestartGame();
                 audioManager.PlayBgm(BgmId.GameOver);   // 오프닝은 쓸쓸한 단조
                 audioManager.PlayAmbience(AmbienceId.None, 0f);
-                // 오프닝: 아버지의 사고와 남겨진 목장 → 튜토리얼 시작 여부
-                cutscene.Play(StoryText.Intro(Game), () =>
+                // 오프닝 영상: 그랑프리 결승 직전 사고 → 비 오는 언덕의 장례 → 목표 한 장 → 튜토리얼 시작 여부
+                cinema.PlayIntro(Game, () => cutscene.Play(new[] { StoryText.IntroGoal(Game) }, () =>
                 {
                     Game.MarkIntroSeen();
                     RefreshAreaAudio();
@@ -167,7 +167,7 @@ namespace HorseRanch
                         + "처음이라면 튜토리얼을 추천해요. 머리 위 화살표가 갈 곳을 알려주고, 가게마다 <b>첫 구매 1회 무료</b>예요.",
                         new ModalAction("튜토리얼 시작", () => { RefreshHud(); UpdateGuide(); }, ModalStyle.Primary),
                         new ModalAction("건너뛰기", () => { Game.SkipTutorial(); UpdateGuide(); }));
-                });
+                }));
             }
             else
             {
@@ -190,6 +190,9 @@ namespace HorseRanch
                 case "깊은 숲": audioManager.PlayBgm(BgmId.Ending); audioManager.PlayAmbience(AmbienceId.None, 0f); break;
                 default: audioManager.PlayBgm(BgmId.Town); audioManager.PlayAmbience(AmbienceId.None, 0f); break;
             }
+            // 비 오는 날 실외: 빗소리 (실내는 작게)
+            if (Game != null && Game.Weather == WeatherKind.Rain && currentArea != "마권 도박장" && currentArea != "경기장")
+                audioManager.PlayAmbience(AmbienceId.Rain, OutdoorAreas.Contains(currentArea) ? 0.9f : 0.3f);
         }
 
         /// <summary>도박장 고함 · 마구간 말 소리 · 경주 중 함성 (Update에서 호출)</summary>
@@ -209,7 +212,7 @@ namespace HorseRanch
                 return;
             }
             if (inEnding) { ambientTimer = 2f; return; }
-            if (currentArea == "마권 도박장")
+            if (currentArea == "마권 도박장" || currentArea == "경기장" || currentArea == "암시장")
             {
                 HallShout();
                 ambientTimer = UnityEngine.Random.Range(hallShoutInterval.x, hallShoutInterval.y);
@@ -222,54 +225,42 @@ namespace HorseRanch
             else ambientTimer = 2f;
         }
 
-        // 도박장 손님들의 고함 (말풍선 + 소리)
-        private static readonly string[] HallShouts =
-        {
-            "아 진짜! 또 꽝이야!", "코 차이로 졌어, 코 차이로!", "가라 가라 가라!", "누가 7번 찍으래!", "삼쌍승 왔다! 크하하!",
-            "배당이 왜 이래!", "환불해 줘, 환불!", "이번엔 진짜 느낌 온다!", "아이고 내 월급…", "에잇, 마권 다 찢어버려야지!",
-            "또 흑풍이야? 짜고 치는 거 아냐?", "한 판만 더! 딱 한 판만!", "우와아아!", "야! 거기 줄 좀 서!",
-            "어제 3번이 왔으니 오늘은 4번이야.", "장거리는 체력! 무조건 체력이라고!", "배당 30배? 이건 사야 돼.",
-            "마누라한테는 비밀이다…", "정보통 말만 믿었다가 쫄딱 망했네.", "1번 2번 3번, 순서대로 오면 대박!",
-            "전광판 좀 봐, 배당 또 바뀌었어!", "오늘 컨디션 좋은 말이 누구야?", "복승이 안전하다니까.",
-            "단승 한 방이 사나이의 로망이지!", "어휴, 차라리 내가 뛰고 말지.", "저 말 다리 굵은 거 봐, 내구력 좋겠다.",
-            "교환소 줄이 왜 이렇게 길어?", "오늘 분수에 동전 던졌어? 난 던졌지!", "다음 경주까지 몇 분 남았지?",
-            "막판에 치고 나오는 놈이 진짜야.", "아깝다! 2착이었는데!", "이거 맞으면 저녁은 내가 쏜다!",
-            "초짜는 단승부터 사 보라고.", "이번 주 대상경주는 누가 이길까?", "한 장만 더 사고 집에 갈 거야, 진짜로.",
-            "흑철 목장 말은 왜 이렇게 빨라?", "오늘은 슬롯이 잘 터진대.", "어이 사장님, 커피 한 잔 더!", "내일은 꼭 본전 찾는다.",
-            "연승식 세 장 다 맞았다!", "어제 그 말, 결국 꼴찌 했지?", "배당판 보는 것만으로도 재밌어.", "이 동네에서 제일 시끄러운 곳이 여기야.",
-            "누가 내 마권 봤어? 분명 여기 뒀는데!", "4번 말 오늘 컨디션 최고래!", "초반에 뛰쳐나가는 말은 막판에 지쳐.", "삼쌍승은 꿈이야, 꿈.",
-            "기수 모자 색만 보고 골랐는데 맞았어!", "교환소 아가씨, 오늘도 잘 부탁해요!", "아직 경주 안 끝났다, 끝까지 봐!",
-        };
 
+        // 구역별 말풍선 손님 (도박장 손님 · 슬롯 손님 · 관중 · 간식 장수 · 암시장 손님)
+        private static readonly HashSet<string> ChatterNames = new HashSet<string> { "손님", "슬롯 손님", "관중", "간식 장수", "암시장 손님", "도박꾼" };
+        private Dictionary<string, List<Interactable>> chatterGuests;
+
+        /// <summary>지금 구역 손님 한 명 머리 위에 말풍선 (소리 없음, 여러 개 동시에)</summary>
         private void HallShout()
         {
-            if (hallGuests == null)
+            if (chatterGuests == null)
             {
-                hallGuests = new List<Interactable>();
+                chatterGuests = new Dictionary<string, List<Interactable>>();
                 for (int i = 0; i < allInteractables.Length; i++)
                 {
                     var it = allInteractables[i];
-                    if ((it.DisplayName == "손님" || it.DisplayName == "슬롯 손님") && it.GetComponent<NpcController>() != null)
-                    {
-                        var ar = map.AreaAt(CellOf(it));
-                        if (ar != null && ar.AreaName == "마권 도박장") hallGuests.Add(it);
-                    }
+                    if (!ChatterNames.Contains(it.DisplayName) || it.GetComponent<NpcController>() == null) continue;
+                    var area = map.AreaAt(it.GetComponent<NpcController>().Mover.StartCell);
+                    if (area == null) continue;
+                    List<Interactable> list;
+                    if (!chatterGuests.TryGetValue(area.AreaName, out list)) chatterGuests[area.AreaName] = list = new List<Interactable>();
+                    list.Add(it);
                 }
             }
-            // 말풍선만 (소리 없음, 도박장은 배경음만). 여러 개가 동시에 떠 있을 수 있음
-            if (hallGuests.Count == 0) return;
+            List<Interactable> guests;
+            if (!chatterGuests.TryGetValue(currentArea, out guests) || guests.Count == 0) return;
             var free = FreeBubble();
             if (free == null) return;
             Interactable who = null;
             for (int tries = 0; tries < 6 && who == null; tries++)
             {
-                var c = hallGuests[UnityEngine.Random.Range(0, hallGuests.Count)];
+                var c = guests[UnityEngine.Random.Range(0, guests.Count)];
                 if (c.gameObject.activeInHierarchy && !BubbleOn(c.transform)) who = c;
             }
             if (who == null) return;
-            var pool = who.DisplayName == "슬롯 손님" ? SlotShouts : HallShouts;
+            var pool = who.DisplayName == "슬롯 손님" ? ChatterText.Slot : currentArea == "경기장" ? ChatterText.Stadium : currentArea == "암시장" ? ChatterText.Black : ChatterText.Hall;
             string line = pool[UnityEngine.Random.Range(0, pool.Length)];
-            free.ShowOn(who.transform, new Vector3(0f, 1.9f, 0f), line, UnityEngine.Random.Range(2f, 3.2f));
+            free.ShowOn(who.transform, new Vector3(0f, 1.9f, 0f), line, UnityEngine.Random.Range(2.2f, 3.6f));
         }
 
         private SpeechBubble FreeBubble()
@@ -292,12 +283,6 @@ namespace HorseRanch
             if (extraBubbles != null) for (int i = 0; i < extraBubbles.Length; i++) extraBubbles[i].Hide();
         }
 
-        private static readonly string[] SlotShouts =
-        {
-            "체리 두 개! 본전은 건졌다!", "7이 두 개 섰는데… 마지막이 BAR라니!", "이 기계 오늘 뜨거워!", "한 번만 더 돌리고 간다.",
-            "잭팟 터지면 말 한 마리 산다!", "왜 나만 꽝이야!", "옆 기계가 터졌대, 자리 바꿀까?", "말 말 말! 말이 세 개!",
-            "종소리 좀 울려 봐라!", "BAR 세 개면 35배라고!",
-        };
 
         /// <summary>Esc (아무 창도 없을 때): 일시정지 메뉴</summary>
         private void OpenPauseMenu()
@@ -414,7 +399,7 @@ namespace HorseRanch
         private void UpdateGuide()
         {
             if (Game == null || title.IsOpen || inEnding) { guide.Clear(); return; }
-            var target = TutorialTarget() ?? BedtimeTarget();   // 튜토리얼 목표, 없으면 밤엔 집 침대
+            var target = ThiefTarget() ?? TutorialTarget() ?? BedtimeTarget();   // 도둑 추격 > 튜토리얼 목표 > 밤엔 집 침대
             if (target == null) { guide.Clear(); return; }
             var here = map.AreaAt(player.Mover.Cell);
             var goalCell = CellOf(target);
@@ -631,7 +616,11 @@ namespace HorseRanch
                         break;
                     }
                     // 사람이 아닌 대상(남의 침대 · 표지판 등)은 이름표 없이 혼잣말처럼
-                    dialogue.Show(npc != null ? it.DisplayName : "", StoryText.Line(it.DisplayName, g, talkRng, it.RandomLine()));
+                    // 주민 잡담은 다 읽으면 저절로 닫힘, 사물은 E로 닫기
+                    string talkLine = StoryText.Line(it.DisplayName, g, talkRng, it.RandomLine());
+                    if (npc != null && OfferPickpocket(it, talkLine)) break;   // 소매치기 기술이 있으면 선택지
+                    if (npc != null) dialogue.ShowAuto(it.DisplayName, talkLine, 2.2f + talkLine.Length * 0.03f);
+                    else dialogue.Show("", talkLine);
                     break;
             }
         }
@@ -926,7 +915,7 @@ namespace HorseRanch
                     new ModalAction("타이틀로", () => title.Show())));
         }
 
-        // ===== 엔딩: 아버지의 묘에 트로피 → 다시 트랙을 달리는 장면 → 크레딧 =====
+        // ===== 엔딩 영상: 노을 진 언덕에 트로피 → 아버지와 나란히 다시 트랙을 달림 → 크레딧 =====
         private void PlayEnding()
         {
             inEnding = true;
@@ -934,16 +923,28 @@ namespace HorseRanch
             guide.Clear();
             SetPrompt(null);
             HideBubbles();
-            audioManager.PlayBgm(BgmId.Ending);
-            audioManager.PlayAmbience(AmbienceId.None, 0f);
-            StartFade(() =>
+            if (mount != null && Game.RidingHorse != null) GetOff(false);
+            var winner = Game.State.horses.Find(h => h.name == Game.State.storyWinner);
+            var coat = winner != null ? runner.Database.CoatColor(winner.coat) : new Color(0.55f, 0.36f, 0.2f);
+            cinema.PlayEnding(Game, coat, () =>
             {
+                memorial.ShowTrophy(true);
+                memorial.ShowMom(false);
                 player.Mover.Stand();
-                player.WarpTo(memorial.StandCell, Vector2Int.up);
+                player.WarpTo(spawnCell, Vector2Int.down);
                 cameraFollow.Snap();
-                memorial.ShowTrophy(false);
-                memorial.ShowMom(true);
-                GraveLine(StoryText.EndingGrave(Game), 0);
+                audioManager.PlayBgm(BgmId.Ending);
+                audioManager.PlayAmbience(AmbienceId.None, 0f);
+                cutscene.Play(StoryText.EndingCredits(Game), () =>
+                {
+                    inEnding = false;
+                    Game.MarkEndingSeen();
+                    RefreshAreaAudio();
+                    RefreshHud();
+                    modal.Show("엔딩", "아버지의 꿈을 이뤘습니다.\n엔딩 후에도 목장을 계속 키울 수 있어요. 트로피는 언덕 위 아버지의 묘에 놓여 있습니다.",
+                        new ModalAction("계속 플레이", null, ModalStyle.Primary),
+                        new ModalAction("타이틀로", () => title.Show()));
+                });
             });
         }
 
@@ -952,71 +953,6 @@ namespace HorseRanch
         {
             if (i >= lines.Length) { if (done != null) done(); return; }
             dialogue.ShowThen(lines[i][0], lines[i][1], () => StoryLines(lines, i + 1, done));
-        }
-
-        private void GraveLine(string[][] lines, int i)
-        {
-            if (i >= lines.Length) { StartFade(EndingRide); return; }
-            if (lines[i][1] == StoryText.TrophyBeat) { memorial.ShowTrophy(true); audioManager.PlaySfx(SfxId.Fanfare); }
-            dialogue.ShowThen(lines[i][0], lines[i][1], () => GraveLine(lines, i + 1));
-        }
-
-        private void EndingRide()
-        {
-            memorial.ShowMom(false);
-            cameraFollow.SetTarget(race.Focus, true);
-            audioManager.PlayBgm(BgmId.Race);
-            audioManager.PlayAmbience(AmbienceId.StadiumCrowd, 1.2f);
-            audioManager.PlaySfx(SfxId.Gate);
-            audioManager.PlaySfx(SfxId.Cheer);
-            racing = true;
-            cutscene.Caption(StoryText.EndingRideCaption, 5f);
-            race.Play(EndingReplay(), runner.Database, () =>
-                StartFade(() =>
-                {
-                    racing = false;
-                    cameraFollow.SetTarget(player.transform, true);
-                    player.WarpTo(spawnCell, Vector2Int.down);
-                    cameraFollow.Snap();
-                    audioManager.PlayBgm(BgmId.Ending);
-                    audioManager.PlayAmbience(AmbienceId.None, 0f);
-                    cutscene.Play(StoryText.EndingCredits(Game), () =>
-                    {
-                        inEnding = false;
-                        Game.MarkEndingSeen();
-                        RefreshAreaAudio();
-                        RefreshHud();
-                        modal.Show("엔딩", "아버지의 꿈을 이뤘습니다.\n엔딩 후에도 목장을 계속 키울 수 있어요. 트로피는 언덕 위 아버지의 묘에 놓여 있습니다.",
-                            new ModalAction("계속 플레이", null, ModalStyle.Primary),
-                            new ModalAction("타이틀로", () => title.Show()));
-                    });
-                }));
-        }
-
-        /// <summary>엔딩용 질주: 우승마가 선두로 달리고 라이벌과 다른 말들이 뒤따른다 (실제 경주 아님, 약 15초)</summary>
-        private RaceReplay EndingReplay()
-        {
-            var g = Game;
-            float dist = g.Data.races[g.StoryRace].distance;
-            var r = new RaceReplay { raceIndex = g.StoryRace, grandPrix = true, distance = dist, dt = 0.1f, frameCount = 150, mine = 3, result = new RaceResultData() };
-            r.frames = new float[r.frameCount * RanchConst.RunnerCount];
-            string[] others = { "들바람", RanchGame.RivalHorse, "은빛별", "", "바다새", "강철발", "꽃구름", "모래폭풍" };
-            var winner = g.State.horses.Find(h => h.name == g.State.storyWinner);
-            int coats = Mathf.Max(1, g.Data.coats.Length);
-            float lead = dist / (r.frameCount * 0.85f);      // 우승마는 85% 지점에서 결승
-            for (int lane = 0; lane < RanchConst.RunnerCount; lane++)
-            {
-                r.names[lane] = lane == r.mine ? (g.State.storyWinner ?? "우리 말") : others[lane];
-                r.coats[lane] = lane == r.mine && winner != null ? winner.coat : lane % coats;
-                float speed = lane == r.mine ? lead : lead * (0.86f + (lane * 37 % 5) * 0.02f);
-                for (int f = 0; f < r.frameCount; f++)
-                {
-                    float t = f / (float)r.frameCount;
-                    float ease = t < 0.1f ? t * t * 5f : t - 0.05f;   // 출발 가속
-                    r.frames[f * RanchConst.RunnerCount + lane] = Mathf.Min(dist + 30f, ease * r.frameCount * speed);
-                }
-            }
-            return r;
         }
 
         public void RestartGame()

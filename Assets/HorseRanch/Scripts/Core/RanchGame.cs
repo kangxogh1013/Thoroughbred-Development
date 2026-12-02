@@ -50,6 +50,9 @@ namespace HorseRanch
             EnsureTownState();
             EnsureStoryState();
             EnsureLifeState();
+            EnsureOutdoorState();
+            State.weather = (int)WeatherKind.Sunny;                       // 첫날은 맑음
+            State.weatherNext = RollWeather(new Random(State.day * 7349 + 17));
             RefreshRequests();
             AddLog("아버지의 목장을 물려받았다. 남은 건 말 「새싹」과 빚 " + Gold(B.startDebt) + ".");
             RaiseChanged();
@@ -75,6 +78,7 @@ namespace HorseRanch
             EnsureTownState();
             EnsureStoryState();
             EnsureLifeState();
+            EnsureOutdoorState();
             State.ridingId = 0;   // 불러오면 말에서 내린 상태로 시작
             if (State.requests.Count == 0) RefreshRequests();
             // 스토리 이전 버전 세이브: 튜토리얼은 건너뛴 것으로
@@ -889,6 +893,7 @@ namespace HorseRanch
             AddLog(raceName + " 결과: 1착 " + fin[0] + "번 " + run[fin[0] - 1].name);
             // 기록실 + 의뢰 진행
             RecordRace(raceIndex, rs.grandPrix, run[fin[0] - 1].name, res.times[fin[0] - 1], me, myPos, fin[0] - 1 == mi, notes);
+            if (me != null && me.dope > 0f) { me.dope = 0f; me.dopeStat = -1; }   // 약 기운은 한 경주로 끝
             NotifyRequests(myPos, got > 0);
 
             var replay = new RaceReplay
@@ -922,7 +927,7 @@ namespace HorseRanch
                 float p = me.injury == 2 ? B.forcedRaceDeathMajor : B.forcedRaceDeathMinor;
                 if (RngUtil.Next(r) < p) { collapseIdx = mi; collapseAt = 0.35f + RngUtil.Next(r) * 0.45f; }
             }
-            return RaceSimulator.Simulate(run, distance, 0.1f, record, collapseIdx, collapseAt, B.statCap, r);
+            return RaceSimulator.Simulate(WithDope(WithWeather(run)), distance, 0.1f, record, collapseIdx, collapseAt, B.statCap, r);   // 날씨 · 암시장 약 반영
         }
 
         /// <summary>행운용 복사본: 마권에 적힌 말을 순서대로 강하게 (원본 데이터는 그대로)</summary>

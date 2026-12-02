@@ -5,7 +5,7 @@ namespace HorseRanch
     public enum BgmId { None = -1, Title = 0, Town = 1, Race = 2, Hall = 3, Stadium = 4, GameOver = 5, Ending = 6 }
     public enum SfxId { Click = 0, Coin = 1, Door = 2, Search = 3, Fanfare = 4, Gate = 5, Trash = 6, Cheer = 7, Neigh = 8, Snort = 9, Shout = 10, Boo = 11, Warning = 12, Step = 13, Hoof = 14, WindowOpen = 15, WindowClose = 16, Bell = 17 }
     /// <summary>배경음 위에 겹치는 환경음 (반복)</summary>
-    public enum AmbienceId { None = -1, HallCrowd = 0, StadiumCrowd = 1 }
+    public enum AmbienceId { None = -1, HallCrowd = 0, StadiumCrowd = 1, Rain = 2 }
 
     /// <summary>
     /// 배경음(1채널, 반복) + 환경음(1채널, 반복) + 효과음(PlayOneShot).
@@ -31,7 +31,7 @@ namespace HorseRanch
         [SerializeField] [Range(0f, 0.3f)] private float pitchVariance = 0.08f;
         [Tooltip("음높이를 바꿔 동시에 낼 수 있는 소리 수")]
         [SerializeField] [Range(1, 8)] private int variedVoices = 4;
-        [Header("환경음 (AmbienceId 순서: 도박장 웅성임, 경기장 관중)")]
+        [Header("환경음 (AmbienceId 순서: 도박장 웅성임, 경기장 관중, 빗소리)")]
         [SerializeField] private AudioClip[] ambienceClips;
 
         [Tooltip("배경음 전환 시 페이드 시간 (초)")]

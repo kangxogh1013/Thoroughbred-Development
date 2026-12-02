@@ -29,6 +29,35 @@ namespace HorseRanch
             };
         }
 
+        // ===== 오프닝 영상 자막 (CinemaDirector가 장면에 맞춰 띄움). 화자가 비면 지문 =====
+        public static string[][] IntroShots(RanchGame g)
+        {
+            var b = g.Data.balance;
+            string race = g.Data.races[g.StoryRace].displayName;
+            return new[]
+            {
+                new[] { "", "1년 전, 가을. " + race + " 그랑프리." },                                                  // 0 경주 시작
+                new[] { "", "결승선까지 200미터. 선두는 아버지와 그의 말 '" + RanchGame.FatherHorse + "'." },          // 1 선두
+                new[] { "", "그 순간, " + RanchGame.RivalRanch + "의 '" + RanchGame.RivalHorse + "'이 안쪽으로 파고들었다." }, // 2 충돌 직전
+                new[] { "", "엉킨 말들. 쏟아지는 비명." },                                                             // 3 충돌
+                new[] { "", "아버지는 다시 일어나지 못했다. " + RanchGame.FatherHorse + "의 행방은 지금도 아무도 모른다." }, // 4 암전
+                new[] { "엄마", "아버지가 남긴 건 이 목장과 어린 말 '새싹'… 그리고 빚 " + RanchGame.Gold(b.startDebt) + "이란다." },  // 5 장례
+                new[] { "아버지의 마지막 말", "\"우리 목장 말로… 그랑프리 결승선을 넘는 걸 보고 싶구나.\"" },          // 6
+                new[] { "나", "제가 할게요. 아버지의 꿈, 제가 이을게요." },                                            // 7
+            };
+        }
+
+        /// <summary>오프닝 영상 뒤 목표 안내 한 장</summary>
+        public static string IntroGoal(RanchGame g)
+        {
+            var b = g.Data.balance;
+            string race = g.Data.races[g.StoryRace].displayName;
+            return "몇 달 뒤.\n이제 내가 그 꿈을 잇는다.\n\n<size=80%>목표: " + race + " 그랑프리(G1) 우승\n"
+                + "패배: 빚 상환을 " + b.maxMissedPayments + "번 연체하면 목장을 잃는다</size>";
+        }
+
+        public const string EndingGhostCaption = "아버지 몫까지.";
+
         // ===== 엔딩: 아버지의 묘 앞 (화자, 대사). 화자가 비면 지문 =====
         public const string TrophyBeat = "(그랑프리 트로피를 무덤 앞에 내려놓았다.)";
 

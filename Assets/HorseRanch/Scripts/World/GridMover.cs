@@ -48,6 +48,9 @@ namespace HorseRanch
         /// <summary>처음 서 있던 칸 (다음 날 NPC를 제자리로 돌려놓을 때)</summary>
         public Vector2Int StartCell { get { return startCell; } }
         public Vector2Int StartFacing { get { return startFacing; } }
+
+        /// <summary>방향(0 아래, 1 왼쪽, 2 오른쪽, 3 위) · 프레임(0 서기, 1·2 걷기) 그림. 말 탄 모습은 옆모습을 쓴다</summary>
+        public Sprite Frame(int dir, int frame) { return frames != null ? frames[dir * 3 + frame] : null; }
         /// <summary>빌더 검증: 막힌 칸(물·건물)에 놓인 NPC를 옮길 때</summary>
         public void EditorMoveStart(Vector2Int c) { startCell = c; transform.position = CellToWorld(c); }
 #endif

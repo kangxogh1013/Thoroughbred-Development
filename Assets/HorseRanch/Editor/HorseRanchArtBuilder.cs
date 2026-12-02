@@ -14,7 +14,10 @@ namespace HorseRanch.EditorTools
         public Sprite round;      // 9-slice 둥근 사각형 (UI 패널/버튼)
         public Sprite gallopA;    // 질주 모션 1
         public Sprite gallopB;    // 질주 모션 2
-        public Sprite silk;       // 안장 마번포 + 기수 (마번 색으로 틴트)
+        public Sprite silk;       // 안장 마번포 + 기수 옷 · 모자 (마번 색으로 틴트)
+        public Sprite jockey;     // 기수 얼굴 · 바지 · 부츠 (틴트 없음)
+        public Sprite tack;       // 안장 · 굴레 (말 탈 때, 틴트 없음)
+        public Sprite riderLeg;   // 탄 사람 다리 (바지 색 틴트)
         public Sprite finish;     // 결승선 체크무늬
     }
 
@@ -26,9 +29,10 @@ namespace HorseRanch.EditorTools
         {
             var art = new HorseRanchArt();
             art.round = SavePng("ui_round", DrawRounded(48, 14), 48, 48, new Vector4(16, 16, 16, 16), FilterMode.Bilinear);
-            art.gallopA = SavePng("horse_gallop_0", DrawHorse(0), W, H, Vector4.zero, FilterMode.Bilinear);
-            art.gallopB = SavePng("horse_gallop_1", DrawHorse(1), W, H, Vector4.zero, FilterMode.Bilinear);
-            art.silk = SavePng("horse_silk", DrawSilk(), W, H, Vector4.zero, FilterMode.Bilinear);
+            // 말: 마을 그림과 같은 픽셀아트 (32픽셀 = 1칸)
+            var hs = HorseRanchWorldArt.BuildHorseSet();
+            art.gallopA = hs.gallopA; art.gallopB = hs.gallopB; art.silk = hs.silk;
+            art.jockey = hs.jockey; art.tack = hs.tack; art.riderLeg = hs.riderLeg;
             art.finish = SavePng("finish_line", DrawChecker(16, 96, 8), 16, 96, Vector4.zero, FilterMode.Point);
             Debug.Log("[HorseRanch] 스프라이트 생성 완료: " + HorseRanchPaths.Art);
             return art;
@@ -40,12 +44,15 @@ namespace HorseRanch.EditorTools
             var art = new HorseRanchArt
             {
                 round = AssetDatabase.LoadAssetAtPath<Sprite>(HorseRanchPaths.Art + "/ui_round.png"),
-                gallopA = AssetDatabase.LoadAssetAtPath<Sprite>(HorseRanchPaths.Art + "/horse_gallop_0.png"),
-                gallopB = AssetDatabase.LoadAssetAtPath<Sprite>(HorseRanchPaths.Art + "/horse_gallop_1.png"),
-                silk = AssetDatabase.LoadAssetAtPath<Sprite>(HorseRanchPaths.Art + "/horse_silk.png"),
+                gallopA = AssetDatabase.LoadAssetAtPath<Sprite>(HorseRanchPaths.Art + "/World/horse_px_0.png"),
+                gallopB = AssetDatabase.LoadAssetAtPath<Sprite>(HorseRanchPaths.Art + "/World/horse_px_1.png"),
+                silk = AssetDatabase.LoadAssetAtPath<Sprite>(HorseRanchPaths.Art + "/World/horse_px_silk.png"),
+                jockey = AssetDatabase.LoadAssetAtPath<Sprite>(HorseRanchPaths.Art + "/World/horse_px_jockey.png"),
+                tack = AssetDatabase.LoadAssetAtPath<Sprite>(HorseRanchPaths.Art + "/World/horse_px_tack.png"),
+                riderLeg = AssetDatabase.LoadAssetAtPath<Sprite>(HorseRanchPaths.Art + "/World/horse_px_leg.png"),
                 finish = AssetDatabase.LoadAssetAtPath<Sprite>(HorseRanchPaths.Art + "/finish_line.png"),
             };
-            if (art.round == null || art.gallopA == null || art.gallopB == null || art.silk == null || art.finish == null) return BuildSprites();
+            if (art.round == null || art.gallopA == null || art.gallopB == null || art.silk == null || art.jockey == null || art.tack == null || art.riderLeg == null || art.finish == null) return BuildSprites();
             return art;
         }
 

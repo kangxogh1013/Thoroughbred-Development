@@ -28,7 +28,7 @@ namespace HorseRanch
             var s = Game.State;
             var b = Data.balance;
             string hidden = "";
-            for (int i = 0; i < RanchConst.StatCount; i++) hidden += Data.stats[i].shortName + " ?   " + (i == 2 ? "\n" : "");
+            for (int i = 0; i < RanchConst.StatCount; i++) hidden += Data.stats[i].displayName + " ?   " + (i == 2 ? "\n" : "");   // 약칭 대신 전체 이름
 
             for (int i = 0; i < lotCards.Length; i++)
             {

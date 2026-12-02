@@ -26,6 +26,8 @@ namespace HorseRanch
     public enum FacilityId { TrainingGear = 0, StableRoom = 1, Pasture = 2 }
     /// <summary>게임 오버 사유</summary>
     public enum GameOverReason { None = 0, Foreclosure = 1, Bankrupt = 2 }
+    /// <summary>날씨 (비 = 진흙 주로, 눈 = 미끄러운 주로)</summary>
+    public enum WeatherKind { Sunny = 0, Cloudy = 1, Rain = 2, Snow = 3 }
     /// <summary>주민 의뢰 종류</summary>
     public enum RequestType { Deliver = 0, Trash = 1, ShowHorse = 2, RaceTop3 = 3, BetHit = 4 }
     /// <summary>시계가 넘어간 시점 (GameUI가 연출 처리)</summary>
@@ -190,6 +192,34 @@ namespace HorseRanch
         [Tooltip("릴 그림이 나올 확률 비중 (체리, 말굽, 종, BAR, 말, 7)")] public int[] slotWeights = { 6, 5, 4, 3, 2, 1 };
         [Tooltip("같은 그림 3개 배당 (배)")] public int[] slotTriple = { 8, 12, 20, 35, 70, 150 };
         [Tooltip("체리 2개 배당 (배, 1.5 = 판돈의 1.5배)")] public float slotCherryPair = 1.5f;
+
+        [Header("날씨 (확률 %, 합 100)")]
+        [Tooltip("맑음, 흐림, 비, 눈")] public int[] weatherChance = { 52, 22, 18, 8 };
+        [Tooltip("비: 진흙 주로 - 속도 배율 / 지구력 · 근성 배율")] public float rainSpeed = 0.93f, rainStamina = 1.06f;
+        [Tooltip("눈: 미끄러운 주로 - 속도 배율 / 민첩 · 지혜 배율")] public float snowSpeed = 0.9f, snowAgility = 1.08f;
+
+        [Header("떠돌이 말 상인 (서쪽 길 끝)")]
+        [Tooltip("며칠마다 오는지")] public int merchantInterval = 7;
+        [Tooltip("상인 말의 능력 총합 = 마시장 최고치 + 이만큼")] public int merchantHorseBonus = 14;
+        [Tooltip("상인 말 가격 = 능력 총합 x 이 값")] public int merchantPricePerStat = 260;
+
+        [Header("강가 낚시 (동쪽 길 끝)")]
+        [Tooltip("한 번 던질 때 흐르는 게임 시간 (분)")] public int fishingMinutes = 12;
+        [Tooltip("입질 뒤 눌러야 하는 시간 (초)")] public float biteWindow = 0.9f;
+
+        [Header("야생마 초원 (남쪽 길 끝)")]
+        [Tooltip("야생마가 나타날 확률 (%)")] public int wildChance = 45;
+        [Tooltip("길들이기 성공 확률 (%): 천천히 다가가기 / 영양제로 꾀기 / 바로 올라타기")] public int[] tameChance = { 35, 65, 20 };
+
+        [Header("암시장 · 수상한 사람")]
+        [Tooltip("도둑이 마을에 나타날 확률 (%, 3일차부터)")] public int thiefChance = 40;
+        [Tooltip("도둑이 훔쳐 가는 소지금 비율 (%, 최소 ~ 최대)")] public int thiefMinPct = 10, thiefMaxPct = 50;
+        [Tooltip("도둑을 잡으면 받는 현상금 = 훔친 돈 x 이 비율 (최소 500G)")] public float thiefBountyRate = 0.3f;
+        [Tooltip("도둑을 놓치기까지 시간 (초)")] public float thiefEscapeSeconds = 45f;
+        [Tooltip("암시장 판돈")] public int[] blackBets = { 500, 2000, 5000 };
+        [Tooltip("소매치기 기술 / 문따기 기술 수강료")] public int pickpocketFee = 30000, lockpickFee = 20000;
+        [Tooltip("소매치기 성공률 (%) · 실패 벌금")] public int pickpocketChance = 65, pickpocketFine = 1000;
+        [Tooltip("문따기 성공률 (%)")] public int lockpickChance = 80;
     }
 
     /// <summary>시장에서 파는 음식 1종. forHorse면 고른 말에게 바로 먹인다</summary>
@@ -337,6 +367,8 @@ namespace HorseRanch
         public int grandPrixWins;
         [Tooltip("천둥 혈통 (천둥 본인 또는 그 망아지)")] public bool thunderBlood;
         [Tooltip("교감 (쓰다듬을 때마다 +1)")] public int bond;
+        [Tooltip("암시장 약: 다음 경주 능력 배율 (0 = 없음)")] public float dope;
+        [Tooltip("약이 올리는 능력 (-1 = 전부)")] public int dopeStat = -1;
         [Tooltip("마지막으로 쓰다듬은 날")] public int petDay = -1;
         [Tooltip("경주별 개인 최고 기록 (초, 0 = 없음)")] public float[] best = new float[0];
 
@@ -500,6 +532,23 @@ namespace HorseRanch
         [Tooltip("경주별 트랙 레코드")] public List<RaceRecord> trackRecords = new List<RaceRecord>();
         public int slotSpins;
         public int slotBestWin;
+
+        [Header("바깥 생활: 날씨 · 상인 · 낚시 · 야생마")]
+        public int weather;                         // WeatherKind (오늘)
+        public int weatherNext;                     // 내일 예보
+        public int merchantBought;                  // 오늘 상인에게 산 것 (비트)
+        public int[] fish = new int[6];             // 물고기 종류별 마릿수
+        public int fishCaught;
+        public int wildGoneDay = -1;                // 야생마가 달아났거나 길들인 날
+        public int wildTamed;
+
+        [Header("암시장 · 수상한 사람 · 비밀 기술")]
+        public bool blackMarketFound;               // 화가 집 책상을 밀어 지하 계단을 찾음
+        public bool skillPickpocket, skillLockpick;
+        public int thiefStolen;                     // 도둑이 지금 들고 달아난 돈
+        public int thiefDoneDay = -1;               // 오늘 도둑 일이 끝남 (훔침 · 잡힘 · 놓침)
+        public int thievesCaught;
+        public int blackWins, blackLosses;
     }
 
     /// <summary>주민 의뢰 1건 (게시판 제안 + 수락한 것)</summary>

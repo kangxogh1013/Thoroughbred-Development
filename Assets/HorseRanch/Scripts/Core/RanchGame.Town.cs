@@ -33,6 +33,10 @@ namespace HorseRanch
             EnsureLifeState();
             State.clock = B.dayStartMinute;
             RefreshRequests();
+            // 바깥 생활: 날씨 · 상인 재고
+            EnsureOutdoorState();
+            AdvanceWeather();
+            State.merchantBought = 0;
         }
 
         // ===== 쓰레기통 =====

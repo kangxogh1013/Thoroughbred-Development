@@ -37,6 +37,7 @@ namespace HorseRanch.EditorTools
             // 환경음 (반복) · 사람 · 말 소리
             Write("amb_hall", Walla(10f, 16, 0.16f, new[] { 'a', 'e', 'o', 'u', 'i', 'U' }, 95f, 210f, 0.12f, true, 101));
             Write("amb_stadium", Walla(8f, 26, 0.22f, new[] { 'a', 'o', 'e', 'u' }, 120f, 260f, 0.3f, false, 202));
+            Write("amb_rain", RainLoop(8f));
             Write("sfx_cheer", Cheer(7));
             Write("sfx_cheer2", Cheer(71));
             Write("sfx_cheer3", Cheer(713));
@@ -70,7 +71,7 @@ namespace HorseRanch.EditorTools
                 click = L("sfx_click"), coin = L("sfx_coin"), door = L("sfx_door"), search = L("sfx_search"),
                 fanfare = L("sfx_fanfare"), gate = L("sfx_gate"), trash = L("sfx_trash"),
                 bgmHall = L("bgm_hall"), bgmStadium = L("bgm_stadium"), bgmGameOver = L("bgm_gameover"), bgmEnding = L("bgm_ending"),
-                ambHall = L("amb_hall"), ambStadium = L("amb_stadium"),
+                ambHall = L("amb_hall"), ambStadium = L("amb_stadium"), ambRain = L("amb_rain"),
                 cheer = L("sfx_cheer"), boo = L("sfx_boo"), shout = L("sfx_shout"), neigh = L("sfx_neigh"), snort = L("sfx_snort"), warning = L("sfx_warning"),
                 cheer2 = L("sfx_cheer2"), cheer3 = L("sfx_cheer3"), boo2 = L("sfx_boo2"), shout2 = L("sfx_shout2"), shout3 = L("sfx_shout3"), shout4 = L("sfx_shout4"),
                 step = L("sfx_step"), hoof = L("sfx_hoof"), windowOpen = L("sfx_window_open"), windowClose = L("sfx_window_close"), bell = L("sfx_bell"),
@@ -679,6 +680,33 @@ namespace HorseRanch.EditorTools
             return buf;
         }
 
+        /// <summary>빗소리 (반복): 부드러운 쏴아 + 잎 · 지붕에 떨어지는 빗방울 톡톡. 끝과 처음을 겹쳐 이음매 없음</summary>
+        static float[] RainLoop(float seconds)
+        {
+            var r = new System.Random(77);
+            int n = (int)(seconds * Rate), fadeN = Rate / 2;
+            var buf = new float[n + fadeN];
+            // 쏴아: 저역 · 중역 노이즈 (천천히 세기가 출렁임)
+            var nz = new float[buf.Length];
+            float sw = 0f, target = 0.7f;
+            for (int i = 0; i < nz.Length; i++)
+            {
+                if (i % (Rate / 3) == 0) target = 0.55f + (float)r.NextDouble() * 0.45f;
+                sw += (target - sw) * 0.0004f;
+                nz[i] = ((float)r.NextDouble() * 2f - 1f) * sw;
+            }
+            Bandpass(nz, buf, 0, 900f, 0.7f, 0.5f);
+            Bandpass(nz, buf, 0, 3200f, 0.9f, 0.22f);
+            // 빗방울
+            for (int k = 0; k < (int)(seconds * 38); k++)
+                Consonant(buf, r.Next(buf.Length - Rate / 20), 0.008f + (float)r.NextDouble() * 0.01f, 1800f + r.Next(3500), 4f, 0.05f + (float)r.NextDouble() * 0.1f, true, r);
+            LowPass(buf, 7000f);
+            for (int i = 0; i < fadeN; i++) { float kk = i / (float)fadeN; buf[i] = buf[i] * kk + buf[n + i] * (1f - kk); }
+            Array.Resize(ref buf, n);
+            Fit(buf, 0.55f);
+            return buf;
+        }
+
         /// <summary>창 닫기: 짧은 '탁' + 내려가는 음</summary>
         static float[] WindowClose()
         {
@@ -894,7 +922,7 @@ namespace HorseRanch.EditorTools
     {
         public AudioClip bgmTitle, bgmTown, bgmRace;
         public AudioClip click, coin, door, search, fanfare, gate, trash;
-        public AudioClip bgmHall, bgmStadium, bgmGameOver, bgmEnding, ambHall, ambStadium;
+        public AudioClip bgmHall, bgmStadium, bgmGameOver, bgmEnding, ambHall, ambStadium, ambRain;
         public AudioClip cheer, boo, shout, neigh, snort, warning;
         public AudioClip cheer2, cheer3, boo2, shout2, shout3, shout4;
         public AudioClip step, hoof, windowOpen, windowClose, bell;

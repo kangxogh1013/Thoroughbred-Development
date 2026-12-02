@@ -106,7 +106,7 @@ namespace HorseRanch.EditorTools
             SetArr(audioManager, "cheerVariants", new UnityEngine.Object[] { sounds.cheer2, sounds.cheer3 });
             SetArr(audioManager, "booVariants", new UnityEngine.Object[] { sounds.boo2 });
             SetArr(audioManager, "shoutVariants", new UnityEngine.Object[] { sounds.shout2, sounds.shout3, sounds.shout4 });
-            SetArr(audioManager, "ambienceClips", new UnityEngine.Object[] { sounds.ambHall, sounds.ambStadium });
+            SetArr(audioManager, "ambienceClips", new UnityEngine.Object[] { sounds.ambHall, sounds.ambStadium, sounds.ambRain });
             if (sounds.bgmTown == null) Debug.LogWarning("[HorseRanch] 사운드가 없습니다. Tools > HorseRanch > 전체 자동 생성을 다시 실행하세요.");
 
             // ===== Canvas (해상도 대응: Scale With Screen Size 1920×1080, Match 0.5) =====
@@ -126,11 +126,13 @@ namespace HorseRanch.EditorTools
             // 시간대 색 덮개: 가장 먼저 만들어 HUD · 창보다 아래에 그린다 (클릭은 통과)
             var overlay = Img(Stretch(NewRect("NightOverlay", root)), new Color(0f, 0f, 0f, 0f), false, false);
             Set(rootUI, "nightOverlay", overlay);
+            // 날씨 화면 효과 (HUD보다 아래)
+            weatherView = BuildWeather(root);
 
             BuildHud(root);
 
             // 기능 창 (WindowId 순서)
-            var windows = new WindowView[13];
+            var windows = new WindowView[14];
             RectTransform c;
             windows[(int)WindowId.Stable] = Window(root, "Stable", "마구간", new Vector2(1720f, 920f), out c); BuildStable(c);
             windows[(int)WindowId.Shop] = Window(root, "Shop", "상점", new Vector2(1720f, 640f), out c); BuildShop(c);
@@ -145,12 +147,17 @@ namespace HorseRanch.EditorTools
             windows[(int)WindowId.Market] = Window(root, "Market", "시장", new Vector2(1500f, 900f), out c); BuildMarket(c);
             windows[(int)WindowId.Records] = Window(root, "Records", "기록실", new Vector2(1700f, 900f), out c); BuildRecords(c);
             windows[(int)WindowId.Slot] = Window(root, "Slot", "슬롯머신", new Vector2(1200f, 760f), out c); slotPanel = BuildSlot(c);
+            windows[(int)WindowId.Fishing] = Window(root, "Fishing", "강가 낚시터", new Vector2(1100f, 640f), out c); fishingPanel = BuildFishing(c);
 
             var search = BuildSearch(root);
             var dialogue = BuildDialogue(root);
             BuildRaceOverlay(root, world.race);
             var toast = BuildToast(root);
             var cutscene = BuildCutscene(root);
+            // 영화 연출 중 숨길 HUD
+            var huds = new List<UnityEngine.Object>();
+            foreach (Transform ch in root) if (ch.name.StartsWith("HUD_") && ch.name != "HUD_Prompt") huds.Add(ch.gameObject);
+            SetArr(cutscene, "hudObjects", huds.ToArray());
             var title = BuildTitle(root, titleBg);
             var settings = BuildSettings(root);
             var modal = BuildModal(root);
@@ -177,6 +184,18 @@ namespace HorseRanch.EditorTools
             Set(rootUI, "lighting", world.lighting);
             SetArr(rootUI, "extraBubbles", world.extraBubbles);
             Set(slotPanel.GetComponent<SlotView>(), "audioManager", audioManager);
+            Set(fishingPanel.GetComponent<FishingView>(), "audioManager", audioManager);
+            Set(rootUI, "weather", weatherView);
+            Set(rootUI, "merchantCamp", world.merchant);
+            Set(rootUI, "wildSpot", world.wild);
+            Set(rootUI, "hatch", world.hatch);
+            SetV2I(rootUI, "blackMarketEntry", world.blackEntry);
+            // 영상 연출 감독 (오프닝 · 엔딩)
+            var director = new GameObject("CinemaDirector").AddComponent<CinemaDirector>();
+            director.EditorSetup(cam, follow, cutscene, audioManager, world.memorial, world.player.GetComponent<SpriteRenderer>(), weatherView,
+                new[] { sprites.gallopA, sprites.gallopB }, sprites.silk, sprites.jockey, world.glow,
+                world.fatherLook, world.momLook, world.playerLook, world.trackStart, world.trackFinish, world.laneTop);
+            Set(rootUI, "cinema", director);
             Set(search, "audioManager", audioManager);
             Set(settings, "audioManager", audioManager);
             Set(title, "runner", runner);
@@ -1176,7 +1195,7 @@ namespace HorseRanch.EditorTools
 
             // 경주로를 달리는 말 (배경 아래쪽 흙길 위)
             var horse = Img(NewRect("RunningHorse", screen.transform), new Color(0.55f, 0.34f, 0.2f));
-            Place(horse.rectTransform, Vector2.zero, Vector2.zero, new Vector2(0.5f, 0f), new Vector2(-200f, 70f), new Vector2(150f, 112f));
+            Place(horse.rectTransform, Vector2.zero, Vector2.zero, new Vector2(0.5f, 0f), new Vector2(-200f, 70f), new Vector2(192f, 132f));
             horse.sprite = art.gallopA;
             horse.preserveAspect = true;
             horse.raycastTarget = false;
@@ -1185,6 +1204,11 @@ namespace HorseRanch.EditorTools
             silk.sprite = art.silk;
             silk.preserveAspect = true;
             silk.raycastTarget = false;
+            var jockey = Img(NewRect("Jockey", horse.transform), Color.white);
+            Stretch(jockey.rectTransform);
+            jockey.sprite = art.jockey;
+            jockey.preserveAspect = true;
+            jockey.raycastTarget = false;
 
             var hint = NewText("Hint", screen.transform, "방향키 위/아래 선택 · E / Enter 결정 · 마우스 클릭", 18f, UITheme.White, TextAlignmentOptions.Center);
             Place(hint.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(700f, 28f));
@@ -1210,6 +1234,23 @@ namespace HorseRanch.EditorTools
         {
             var host = Stretch(NewRect("Cutscene", root));
             var view = host.gameObject.AddComponent<CutsceneView>();
+            // 영화 연출 층 (글 페이지보다 아래): 색 보정 → 위아래 띠 → 자막 → 화면 전환
+            var tint = Img(Stretch(NewRect("CinemaTint", host)), new Color(0f, 0f, 0f, 0f), false, false);
+            var top = Img(NewRect("LetterTop", host), Color.black, false, false).rectTransform;
+            Place(top, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 0f));
+            var bottom = Img(NewRect("LetterBottom", host), Color.black, false, false).rectTransform;
+            Place(bottom, Vector2.zero, new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 0f));
+            var sub = NewText("Subtitle", host, "", 32f, White, TextAlignmentOptions.Center);
+            Place(sub.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 18f), new Vector2(1600f, 90f));
+            var skip = NewText("SkipHint", host, "", 17f, new Color(1f, 1f, 1f, 0.55f), TextAlignmentOptions.MidlineRight);
+            Place(skip.rectTransform, Vector2.one, Vector2.one, Vector2.one, new Vector2(-30f, -40f), new Vector2(500f, 30f));
+            var fade = Img(Stretch(NewRect("CinemaFade", host)), new Color(0f, 0f, 0f, 0f), false, false);
+            Set(view, "tint", tint);
+            Set(view, "letterTop", top);
+            Set(view, "letterBottom", bottom);
+            Set(view, "subtitle", sub);
+            Set(view, "skipHint", skip);
+            Set(view, "fade", fade);
             var bg = Img(Stretch(NewRect("Screen", host)), new Color(0.03f, 0.03f, 0.05f, 1f), false, true);
             var body = NewText("Body", bg.transform, "", 40f, White, TextAlignmentOptions.Center);
             Place(body.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 20f), new Vector2(1500f, 600f));
@@ -1368,7 +1409,60 @@ namespace HorseRanch.EditorTools
             return panel.gameObject;
         }
 
-        private static GameObject slotPanel;
+        private static GameObject slotPanel, fishingPanel;
+        private static WeatherView weatherView;
+
+        /// <summary>날씨: 빗줄기 · 눈송이(RawImage 반복 텍스처) + 흐린 막</summary>
+        private static WeatherView BuildWeather(RectTransform root)
+        {
+            var host = Stretch(NewRect("Weather", root));
+            var view = host.gameObject.AddComponent<WeatherView>();
+            var gloom = Img(Stretch(NewRect("Gloom", host)), new Color(0f, 0f, 0f, 0f), false, false);
+            var rain = Stretch(NewRect("Rain", host)).gameObject.AddComponent<RawImage>();
+            rain.raycastTarget = false; rain.color = new Color(1f, 1f, 1f, 0.75f);
+            var snow = Stretch(NewRect("Snow", host)).gameObject.AddComponent<RawImage>();
+            snow.raycastTarget = false; snow.color = new Color(1f, 1f, 1f, 0.9f);
+            Set(view, "rain", rain);
+            Set(view, "snow", snow);
+            Set(view, "gloom", gloom);
+            return view;
+        }
+
+        /// <summary>낚시: 왼쪽 물결 · 찌 + 상태 글 + 던지기 / 팔기, 오른쪽 바구니</summary>
+        private static GameObject BuildFishing(RectTransform content)
+        {
+            var panel = Stretch(NewRect("Panel_Fishing", content));
+            H(panel, 18f, 0, 0, 0, 0, TextAnchor.UpperLeft);
+            var view = panel.gameObject.AddComponent<FishingView>();
+            WireView(view);
+            var left = NewRect("Water", panel);
+            LE(left, -1f, -1f, 1.3f, 1f);
+            V(left, 12f);
+            var back = Panel("Bobber", left, new Color(0.55f, 0.75f, 0.9f));
+            LE(back.rectTransform, -1f, 220f);
+            var bob = NewText("Text", back.rectTransform, "~ ~ ~", 64f, Ink, TextAlignmentOptions.Center, true);
+            Stretch(bob.rectTransform);
+            var state = NewText("State", left, "", 26f, Ink, TextAlignmentOptions.Center, true);
+            LE(state, -1f, 70f);
+            TextMeshProUGUI castL, sellL;
+            var cast = Btn("Cast", left, "던지기", UITheme.Turf, White, 26f, out castL);
+            LE(cast, -1f, 74f);
+            var sell = Btn("Sell", left, "모두 팔기", UITheme.Panel2, Ink, 22f, out sellL);
+            LE(sell, -1f, 60f);
+            var right = Panel("Bucket", panel, UITheme.Panel).rectTransform;
+            LE(right, -1f, -1f, 1f, 1f);
+            var bucket = NewText("Text", right, "", 20f, Ink, TextAlignmentOptions.TopLeft);
+            Stretch(bucket.rectTransform, 22f, 18f, 22f, 18f);
+            Set(view, "stateText", state);
+            Set(view, "bobberText", bob);
+            Set(view, "bobberBack", back);
+            Set(view, "castButton", cast);
+            Set(view, "castLabel", castL);
+            Set(view, "sellButton", sell);
+            Set(view, "sellLabel", sellL);
+            Set(view, "bucketText", bucket);
+            return panel.gameObject;
+        }
 
         /// <summary>슬롯머신: 위 릴 3개 + 결과, 아래 판돈 버튼 · 돌리기, 오른쪽 배당표</summary>
         private static GameObject BuildSlot(RectTransform content)

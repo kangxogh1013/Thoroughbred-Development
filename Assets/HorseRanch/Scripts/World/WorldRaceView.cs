@@ -22,6 +22,8 @@ namespace HorseRanch
         [SerializeField] private Transform[] horses;
         [SerializeField] private SpriteRenderer[] bodies;
         [SerializeField] private SpriteRenderer[] silks;
+        [Tooltip("기수 얼굴 · 바지 · 부츠 (틴트 없음)")]
+        [SerializeField] private SpriteRenderer[] jockeys;
         [SerializeField] private TMP_Text[] numbers;
         [SerializeField] private GameObject[] mineMarkers;
         [SerializeField] private Sprite[] gallopFrames;
@@ -171,12 +173,13 @@ namespace HorseRanch
             int o = YSort.Order(horses[i].position.y - 0.45f);
             bodies[i].sortingOrder = o;
             silks[i].sortingOrder = o + 1;
+            if (jockeys != null && i < jockeys.Length) jockeys[i].sortingOrder = o + 2;
         }
 
 #if UNITY_EDITOR
-        public void EditorSetup(float start, float finish, float topLane, Transform[] h, SpriteRenderer[] b, SpriteRenderer[] s, TMP_Text[] n, GameObject[] m, Sprite[] frames, Transform f)
+        public void EditorSetup(float start, float finish, float topLane, Transform[] h, SpriteRenderer[] b, SpriteRenderer[] s, SpriteRenderer[] j, TMP_Text[] n, GameObject[] m, Sprite[] frames, Transform f)
         {
-            startX = start; finishX = finish; laneTopY = topLane; horses = h; bodies = b; silks = s; numbers = n; mineMarkers = m; gallopFrames = frames; focus = f;
+            startX = start; finishX = finish; laneTopY = topLane; horses = h; bodies = b; silks = s; jockeys = j; numbers = n; mineMarkers = m; gallopFrames = frames; focus = f;
         }
 #endif
 

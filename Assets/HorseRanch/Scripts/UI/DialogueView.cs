@@ -20,6 +20,15 @@ namespace HorseRanch
         [SerializeField] [Range(10f, 200f)] private float charsPerSecond = 60f;
 
         private ModalAction[] choices;
+        private float autoClose, autoTimer;
+
+        /// <summary>NPC 잡담: 다 보여준 뒤 seconds가 지나면 저절로 닫힘 (E로 바로 닫아도 됨)</summary>
+        public void ShowAuto(string speaker, string body, float seconds)
+        {
+            Show(speaker, body);
+            autoClose = seconds;
+            hintText.text = "E / Space 닫기 - 잠시 후 자동으로 닫힘";
+        }
         private Action onClosed;   // ShowThen: 닫히면 이어서 실행 (연출용 대사 이어 붙이기)
         private int openedFrame;
         private float visible;
@@ -47,6 +56,7 @@ namespace HorseRanch
         public void Show(string speaker, string body, params ModalAction[] options)
         {
             onClosed = null;
+            autoClose = 0f; autoTimer = 0f;
             choices = options;
             // 화자가 없으면 (침대 · 책장 같은 사물, 혼잣말) 이름표를 숨긴다
             bool hasName = !string.IsNullOrEmpty(speaker);
@@ -91,6 +101,11 @@ namespace HorseRanch
                 else if (GameInput.Cancel) Close(null);
             }
             else if (GameInput.Interact || GameInput.Cancel) Close(null);
+            else if (autoClose > 0f && visible >= total)
+            {
+                autoTimer += Time.unscaledDeltaTime;
+                if (autoTimer >= autoClose) Close(null);
+            }
         }
 
         private void Choose(int i)

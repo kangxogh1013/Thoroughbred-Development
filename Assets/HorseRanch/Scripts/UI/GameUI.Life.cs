@@ -30,6 +30,15 @@ namespace HorseRanch
         [Header("말 타기")]
         [SerializeField] private PlayerMount mount;
 
+        [Header("영상 연출 · 날씨 · 길 끝 장소")]
+        [SerializeField] private CinemaDirector cinema;
+        [SerializeField] private WeatherView weather;
+        [SerializeField] private MerchantCamp merchantCamp;
+        [SerializeField] private WildHorseSpot wildSpot;
+
+        private int weatherShown = -2;
+        private string weatherArea;
+
         private int shownClock = -1;
         // 주민 하루 일정: 저녁 6시 반 ~ 9시 50분 사이 한 명씩 가까운 문으로 걸어 들어감
         private class NpcPlan
@@ -43,12 +52,12 @@ namespace HorseRanch
         private List<NpcPlan> npcPlans;
         private int plannedDay = -1;
         private float scheduleTimer;
-        private static readonly HashSet<string> OutdoorAreas = new HashSet<string> { "목장 마을", "경기장", "깊은 숲" };
+        private static readonly HashSet<string> OutdoorAreas = new HashSet<string> { "목장 마을", "경기장", "깊은 숲", "야생마 초원" };
         private string overlayArea;
         private bool stepParity;
 
         // 말을 타고 다닐 수 있는 구역 (그 외 실내로 들어가면 말은 마구간으로 돌아감)
-        private static readonly HashSet<string> RideAreas = new HashSet<string> { "목장 마을", "경기장", "깊은 숲", "마구간" };
+        private static readonly HashSet<string> RideAreas = new HashSet<string> { "목장 마을", "경기장", "깊은 숲", "마구간", "야생마 초원" };
         // 밤 8시 이후 문 닫는 곳
         private static bool ClosesAtNight(InteractKind k) { return k == InteractKind.Shop || k == InteractKind.Market || k == InteractKind.Bank || k == InteractKind.Breed; }
 
@@ -63,9 +72,18 @@ namespace HorseRanch
             scheduleTimer -= Time.deltaTime;
             if (scheduleTimer <= 0f && !inEnding) { scheduleTimer = 0.25f; UpdateNpcSchedule(); }
 
-            bool hidden = title.IsOpen || cutscene.IsOpen || inEnding || gameOverShown;
+            bool inCinema = cinema != null && cinema.Playing;
+            bool hidden = title.IsOpen || cutscene.IsOpen || inEnding || gameOverShown || inCinema;
+            if (!inCinema && weather != null && (weatherShown != g.State.weather || weatherArea != currentArea || hidden))
+            {
+                // 날씨 화면 효과: 실외에서만 (타이틀 · 연출 중엔 끔)
+                weatherShown = hidden ? -2 : g.State.weather;
+                weatherArea = currentArea;
+                weather.SetWeather(g.State.weather, !hidden && OutdoorAreas.Contains(currentArea));
+            }
             if (hidden) { SetOverlay(Color.clear); if (lighting != null) lighting.Apply(0f, false); shownClock = -1; return; }
 
+            CheckPendingPassOut();
             // 창 · 대화 · 경주 · 페이드 중엔 시간이 멈춘다 (벤치에 앉아 있으면 흐름)
             if (!IsBusy)
             {
@@ -79,7 +97,8 @@ namespace HorseRanch
                 shownClock = m / 10;
                 overlayArea = currentArea;
                 clockText.text = (g.ClockRunning ? "" : "<color=#8B927F>") + RanchGame.ClockLabel(m / 10 * 10) + (g.ClockRunning ? "" : " (멈춤)</color>")
-                    + (g.IsNight ? "  <color=#8FA8E0>밤</color>" : g.IsEvening ? "  <color=#F0A050>저녁</color>" : "");
+                    + (g.IsNight ? "  <color=#8FA8E0>밤</color>" : g.IsEvening ? "  <color=#F0A050>저녁</color>" : "")
+                    + "  " + RanchGame.WeatherNames[g.State.weather];
                 var c = SkyTint(m);
                 if (!OutdoorAreas.Contains(currentArea)) c.a *= 0.4f;
                 SetOverlay(c);
@@ -140,6 +159,7 @@ namespace HorseRanch
                     toast.Show("자정이 넘었다. 새벽 " + (b.passOutMinute / 60 - 24) + "시 전에 집에 가서 자야 한다!", true);
                     break;
                 case ClockEvent.PassOut:
+                    if (HoldPassOut()) break;   // 암시장 안에선 버팀
                     dialogue.ShowThen("", "눈꺼풀이 무겁다… 그대로 길바닥에서 잠들어 버렸다.", PassOut);
                     break;
             }
@@ -161,7 +181,8 @@ namespace HorseRanch
         private bool LifeInteract(Interactable it, PlayerController p)
         {
             var g = Game;
-            if (g.IsBedtime && BedtimeBlock(it)) return true;
+            if (currentArea != "암시장" && g.IsBedtime && BedtimeBlock(it)) return true;   // 암시장은 밤에도 열림
+            if (UnderworldInteract(it)) return true;
             if (g.IsNight && ClosesAtNight(it.Kind))
             {
                 dialogue.Show(it.DisplayName, "오늘 영업은 끝났어요. 내일 아침 6시에 다시 와 주세요.\n<size=80%><color=#566458>밤 8시부터 아침 6시까지 상점 · 시장 · 은행 · 교배소는 문을 닫습니다. 도박장은 밤에도 열려 있어요.</color></size>");
@@ -172,6 +193,12 @@ namespace HorseRanch
                 case InteractKind.StallHorse: AskStallHorse(it.Param); return true;
                 case InteractKind.RequestBoard: AskRequests(it.DisplayName); return true;
                 case InteractKind.SlotMachine: OpenWindow(WindowId.Slot, "슬롯머신"); return true;
+                case InteractKind.Merchant: AskMerchant(it.DisplayName); return true;
+                case InteractKind.Fishing:
+                    if (g.IsBedtime) return false;
+                    OpenWindow(WindowId.Fishing, "강가 낚시터");
+                    return true;
+                case InteractKind.WildHorse: AskWildHorse(); return true;
                 case InteractKind.Records:
                     dialogue.Show("", "역대 우승마의 이름과 기록이 새겨진 트로피가 늘어서 있다.\n<size=80%><color=#566458>K 키로 어디서든 기록실을 열 수 있어요.</color></size>",
                         new ModalAction("기록 보기", () => OpenWindow(WindowId.Records, "기록실"), ModalStyle.Primary), new ModalAction("나가기", null));
@@ -184,6 +211,71 @@ namespace HorseRanch
             return false;
         }
 
+        // ===== 떠돌이 말 상인 (서쪽 길 끝) =====
+        private void AskMerchant(string name)
+        {
+            var g = Game;
+            if (!g.MerchantHere) { dialogue.Show("", "빈 공터에 바퀴 자국만 남아 있다.\n<size=80%><color=#566458>표지판: 떠돌이 말 상인은 " + g.Data.balance.merchantInterval + "일마다 옵니다. 다음 방문까지 " + g.DaysToMerchant + "일</color></size>"); return; }
+            var opts = new List<ModalAction>();
+            var body = new StringBuilder("먼 고장에서 데려온 혈통마들이야. 오늘 하루만 판다네.\n");
+            for (int i = 0; i < 2; i++)
+            {
+                var h = g.MerchantHorse(i);
+                int price = g.MerchantHorsePrice(h);
+                int slot = i;
+                body.Append("<b>").Append(h.name).Append("</b> ").Append(h.male ? "수" : "암").Append("  능력 총합 ").Append((int)h.Total)
+                    .Append(" (").Append(BestStatName(h)).Append(" 특기)  <color=#2A6A3D>").Append(price.ToString("N0")).Append("G</color>").Append(g.MerchantSold(i) ? " <color=#566458>팔림</color>" : "").Append('\n');
+                opts.Add(new ModalAction(g.MerchantSold(i) ? "팔림" : h.name + " 사기", () =>
+                {
+                    if (!g.BuyFromMerchant(slot)) return;
+                    audioManager.PlaySfx(SfxId.Coin); audioManager.PlaySfx(SfxId.Neigh, 0.7f);
+                    dialogue.ShowThen(name, "좋은 눈을 가졌구먼! 마구간으로 보내 두지.", () => AskMerchant(name));
+                }, ModalStyle.Primary, !g.MerchantSold(i) && g.State.gold >= price));
+            }
+            int bundle = g.MerchantBundlePrice;
+            body.Append("영양제 3개 묶음 (25% 싸게) <color=#2A6A3D>").Append(bundle.ToString("N0")).Append("G</color>");
+            opts.Add(new ModalAction(g.MerchantSold(2) ? "팔림" : "영양제 묶음 사기", () =>
+            {
+                if (!g.BuyFromMerchant(2)) return;
+                audioManager.PlaySfx(SfxId.Coin);
+                AskMerchant(name);
+            }, ModalStyle.Normal, !g.MerchantSold(2) && g.State.gold >= bundle));
+            opts.Add(new ModalAction("나가기", null));
+            dialogue.Show(name, body.ToString(), opts.ToArray());
+        }
+
+        private string BestStatName(HorseData h)
+        {
+            int best = 0;
+            for (int i = 1; i < h.stats.Length; i++) if (h.stats[i] > h.stats[best]) best = i;
+            return Game.Data.stats[best].displayName;
+        }
+
+        // ===== 야생마 초원 =====
+        private void AskWildHorse()
+        {
+            var g = Game;
+            if (!g.WildHorseHere) { dialogue.Show("", "바람에 풀만 흔들린다. 오늘은 야생마가 보이지 않는다."); return; }
+            var h = g.WildHorse();
+            var b = g.Data.balance;
+            string body = "갈기가 헝클어진 야생마가 경계하며 이쪽을 본다. (" + (h.male ? "수말" : "암말") + ", " + BestStatName(h) + "이 좋아 보인다)\n"
+                + "<size=80%><color=#566458>실패하면 오늘은 달아나요. 영양제로 꾀면 성공률이 높아요. (영양제 " + g.State.items[(int)ItemType.Nutrient] + "개)</color></size>";
+            dialogue.Show("", body,
+                new ModalAction("천천히 다가가기 (" + b.tameChance[0] + "%)", () => TameResult(0), ModalStyle.Normal),
+                new ModalAction("영양제로 꾀기 (" + b.tameChance[1] + "%)", () => TameResult(1), ModalStyle.Primary, g.State.items[(int)ItemType.Nutrient] > 0),
+                new ModalAction("바로 올라타기 (" + b.tameChance[2] + "%)", () => TameResult(2), ModalStyle.Normal),
+                new ModalAction("그만두기", null));
+        }
+
+        private void TameResult(int method)
+        {
+            string msg;
+            bool ok = Game.TryTameWild(method, out msg);
+            audioManager.PlaySfx(ok ? SfxId.Fanfare : SfxId.Neigh, ok ? 0.8f : 1f);
+            if (!ok && msg != null && msg.Contains("달아났")) audioManager.PlaySfx(SfxId.Hoof, 0.8f);
+            dialogue.Show("", msg);
+        }
+
         // ===== 취침 시간 (밤 10시 ~) =====
         /// <summary>집 침대와 '마을 · 우리 집'으로 가는 문만 허용. 나머지는 잠김 / 아무것도 없음</summary>
         private bool BedtimeBlock(Interactable it)
@@ -191,10 +283,12 @@ namespace HorseRanch
             switch (it.Kind)
             {
                 case InteractKind.Sleep: return false;
+                case InteractKind.BlackDesk: return false;
                 case InteractKind.Door:
                     var dest = map.AreaAt(it.WarpCell);
                     string dn = dest != null ? dest.AreaName : "";
-                    if (dn == "우리 집" || dn == "목장 마을") return false;
+                    if (dn == "우리 집" || dn == "목장 마을" || dn == "암시장") return false;
+                    if (OfferLockpick(it)) return true;   // 괴도에게 배운 문따기
                     audioManager.PlaySfx(SfxId.Door, 0.4f);
                     dialogue.Show("", "문이 잠겨 있다. 다들 잠든 모양이다.\n<size=80%><color=#566458>밤에는 우리 집에만 들어갈 수 있어요.</color></size>");
                     return true;
@@ -203,7 +297,7 @@ namespace HorseRanch
                     return true;
                 default:
                     if (it.GetComponent<NpcController>() != null)   // 밤에 남아 있는 주민
-                        dialogue.Show(it.DisplayName, OwlLines[UnityEngine.Random.Range(0, OwlLines.Length)]);
+                        dialogue.ShowAuto(it.DisplayName, OwlLines[UnityEngine.Random.Range(0, OwlLines.Length)], 3f);
                     else dialogue.Show("", "아무것도 없다. 밤이 깊었다… 이제 집에 가서 자야 한다.");
                     return true;
             }
@@ -226,9 +320,9 @@ namespace HorseRanch
             {
                 var it = allInteractables[i];
                 var npc = it.GetComponent<NpcController>();
-                if (npc == null) continue;
+                if (npc == null || it.Kind == InteractKind.Merchant || it.Kind == InteractKind.Thief) continue;   // 상인 · 도둑은 따로 관리
                 var area = map.AreaAt(npc.Mover.StartCell);
-                if (area == null) continue;
+                if (area == null || area.AreaName == "암시장") continue;   // 암시장은 밤낮이 없음
                 var p = new NpcPlan { npc = npc, area = area, outdoor = OutdoorAreas.Contains(area.AreaName), home = area.AreaName == "우리 집" };
                 // 바깥 주민 일부는 밤에도 남음 (번호 기준으로 고르게)
                 if (p.outdoor) { p.owl = (n * 0.37f) % 1f < nightOwlRatio; n++; }
@@ -254,7 +348,15 @@ namespace HorseRanch
                     p.leaveMinute = b.eveningMinute + 30 + rng.Next(Mathf.Max(1, b.bedtimeMinute - b.eveningMinute - 40));
                     if (p.state != 0) RestoreNpc(p);
                 }
+                if (g.Weather == WeatherKind.Rain || g.Weather == WeatherKind.Snow)
+                    toast.Show("오늘 날씨: " + RanchGame.WeatherNames[g.State.weather] + " - " + RanchGame.TrackNote(g.Weather), false);
+                if (g.MerchantHere) toast.Show("떠돌이 말 상인이 서쪽 길 끝에 왔다! (오늘 하루만)", true);
+                RefreshAreaAudio();
             }
+            // 길 끝 장소: 상인은 오는 날 밤 10시 전까지, 야생마는 있는 날만
+            if (merchantCamp != null) merchantCamp.Show(g.MerchantHere && !g.IsBedtime);
+            UpdateUnderworld(0);
+            if (wildSpot != null) wildSpot.Show(g.WildHorseHere, runner.Database.CoatColor(g.WildHorse().coat));
             var playerArea = map.AreaAt(player.Mover.Cell);
             for (int i = 0; i < npcPlans.Count; i++)
             {

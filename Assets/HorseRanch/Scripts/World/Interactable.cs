@@ -32,6 +32,14 @@ namespace HorseRanch
         RequestBoard,// 광장 의뢰 게시판: 주민 의뢰 수락 · 보고
         Records,     // 경기장 기록실 (트로피 진열장)
         SlotMachine, // 도박장 슬롯머신
+        Merchant,    // 서쪽 길 끝 떠돌이 말 상인 (오는 날만)
+        Fishing,     // 동쪽 길 끝 강가 낚시터
+        WildHorse,   // 남쪽 야생마 초원의 야생마
+        Thief,       // 마을의 수상한 사람 (도둑)
+        BlackDesk,   // 화가 집 책상 (밀면 암시장 계단)
+        BlackShop,   // 암시장 가게 (param 0 불법약, 1 혈청)
+        Gamble,      // 지하 도박 (param 0 주사위 홀짝, 1 하이로우, 2 룰렛)
+        MasterThief, // 전설의 괴도 (비밀 기술)
     }
 
     /// <summary>
