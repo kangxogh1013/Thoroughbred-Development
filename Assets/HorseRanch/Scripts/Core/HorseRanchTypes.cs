@@ -8,14 +8,15 @@ namespace HorseRanch
     public enum StatType { Speed = 0, Stamina = 1, Durability = 2, Agility = 3, Grit = 4, Wisdom = 5 }
     public enum ItemType { Medicine = 0, Nutrient = 1, EnergyDrink = 2 }
     public enum BetType { Win = 0, Place = 1, Quinella = 2, Exacta = 3, Trio = 4, Trifecta = 5 }
-    public enum AchievementId { SilverHorse = 0, KingOfGamblers = 1, HorseHunter = 2, HorseCollector = 3, FirstWin = 4, Longshot = 5, MasterTrainer = 6, GrandSlam = 7, HiddenMaster = 8, TreasureHunter = 9, CleanTown = 10, DebtFree = 11 }
+    public enum AchievementId { SilverHorse = 0, KingOfGamblers = 1, HorseHunter = 2, HorseCollector = 3, FirstWin = 4, Longshot = 5, MasterTrainer = 6, GrandSlam = 7, HiddenMaster = 8, TreasureHunter = 9, CleanTown = 10, DebtFree = 11,
+        Pickpocket = 12, Lockpicker = 13, DoubleHeist = 14, JailBreak = 15, Angler = 16, WildTamer = 17, Jackpot = 18, HiddenPeople = 19, UnderKing = 20, UnderLoser = 21 }
     public enum TrainResult { Started, NotFound, Busy, Retired, NeedsConfirm, Died }
     public enum NoticeTone { Normal = 0, Good = 1, Bad = 2 }
     public enum TicketStatus { Pending = 0, Won = 1, Lost = 2 }
     /// <summary>마을 곳곳의 숨겨진 요소 (한 번만 찾을 수 있음)</summary>
     public enum SecretId { HomeShelf = 0, Notebook = 1, BarnHay = 2, Pond = 3 }
     /// <summary>시장 음식 효과</summary>
-    public enum FoodEffect { Condition = 0, Fatigue = 1, PermanentStat = 2, PermanentAll = 3, SearchBoost = 4, Coffee = 5 }
+    public enum FoodEffect { Condition = 0, Fatigue = 1, PermanentStat = 2, PermanentAll = 3, SearchBoost = 4, Coffee = 5, Luck = 6, LateNight = 7, FishBoost = 8, Pickpocket = 9, Gossip = 10, Both = 11, Heal = 12, Bond = 13 }
     /// <summary>쓰레기통 뒤지기 결과</summary>
     public enum TrashResult { Trash = 0, Money = 1, Full = 2, Exhausted = 3 }
     /// <summary>튜토리얼 순서 (처음 시작 시 길 안내). Done = 튜토리얼 끝, 이후 목표는 그랑프리 우승</summary>
@@ -38,7 +39,7 @@ namespace HorseRanch
         public const int StatCount = 6;
         public const int RunnerCount = 8;
         public const int BetTypeCount = 6;
-        public const int AchievementCount = 12;
+        public const int AchievementCount = 22;
         public const int FacilityCount = 3;
         public const int FreeKindCount = 4;
         public const int ItemCount = 3;
@@ -98,6 +99,7 @@ namespace HorseRanch
         [Tooltip("정보통 NPC 정보 가격")] public int tipPrice = 300;
         [Tooltip("분수에 던지는 동전 가격")] public int coinPrice = 100;
         [Tooltip("행운 상태에서 경주마다 내 마권 하나가 적중할 확률")] [Range(0f, 1f)] public float luckChance = 1f / 3f;
+        [Tooltip("분수 동전을 던진 날 행운 스탯 +")] [Range(0, 50)] public int fountainLuck = 15;
         [Tooltip("도박 고수 아저씨가 진짜 정답을 말할 확률")] [Range(0f, 1f)] public float masterTruthChance = 1f / 3f;
         [Tooltip("배당 계산용 몬테카를로 시뮬레이션 횟수")] [Range(50, 600)] public int marketSimulations = 200;
         [Tooltip("승식별 NPC 가상 배팅 풀 (단승, 연승, 복승, 쌍승, 삼복승, 삼쌍승)")]
@@ -144,6 +146,17 @@ namespace HorseRanch
         [Tooltip("첫 상환일 (일차)")] public int debtFirstDay = 10;
         [Tooltip("상환 주기 (일)")] public int debtInterval = 7;
         [Tooltip("한 번에 갚아야 하는 금액")] public int debtPayment = 8000;
+
+        [Header("은행 대출")]
+        [Tooltip("기본 대출 한도")] public int loanBase = 20000;
+        [Tooltip("말 한 마리당 늘어나는 한도")] public int loanPerHorse = 8000;
+        [Tooltip("대출 한도 최대")] public int loanMax = 120000;
+        [Tooltip("하루 이자율 (남은 대출금에 붙음)")] [Range(0f, 0.2f)] public float loanDailyRate = 0.02f;
+        [Tooltip("처음 빌린 날부터 갚아야 하는 기한 (일)")] [Range(1, 60)] public int loanDays = 10;
+        [Tooltip("기한을 넘기면 아침마다 소지금에서 강제로 회수하는 비율")] [Range(0f, 1f)] public float loanSeizeRatio = 0.5f;
+
+        [Header("주점")]
+        [Tooltip("주점 메뉴 가격 (막걸리 · 파전 · 통닭): 비쌀수록 강한 경주 힌트")] public int[] tavernPrices = { 1000, 2500, 5000 };
         [Tooltip("연체 시 빚에 더해지는 연체료")] public int latePenalty = 3000;
         [Tooltip("이 횟수만큼 연체하면 목장 압류, 게임 오버")] public int maxMissedPayments = 3;
 
@@ -189,6 +202,8 @@ namespace HorseRanch
 
         [Header("슬롯머신 (도박장)")]
         [Tooltip("고를 수 있는 판돈")] public int[] slotBets = { 100, 300, 500 };
+        [Tooltip("누적 잭팟 시작 금액 (7 7 7이 나오면 배당 + 잭팟 전부)")] public int slotJackpotStart = 5000;
+        [Tooltip("돌릴 때마다 판돈의 몇 %가 잭팟에 쌓이는지")] [Range(0f, 0.2f)] public float slotJackpotShare = 0.03f;
         [Tooltip("릴 그림이 나올 확률 비중 (체리, 말굽, 종, BAR, 말, 7)")] public int[] slotWeights = { 6, 5, 4, 3, 2, 1 };
         [Tooltip("같은 그림 3개 배당 (배)")] public int[] slotTriple = { 8, 12, 20, 35, 70, 150 };
         [Tooltip("체리 2개 배당 (배, 1.5 = 판돈의 1.5배)")] public float slotCherryPair = 1.5f;
@@ -220,6 +235,31 @@ namespace HorseRanch
         [Tooltip("소매치기 기술 / 문따기 기술 수강료")] public int pickpocketFee = 30000, lockpickFee = 20000;
         [Tooltip("소매치기 성공률 (%) · 실패 벌금")] public int pickpocketChance = 65, pickpocketFine = 1000;
         [Tooltip("문따기 성공률 (%)")] public int lockpickChance = 80;
+        [Tooltip("지하 도박에서 누적으로 이만큼 따면 숨겨진 문이 보임")] public int hiddenDoorWin = 20000;
+        [Tooltip("지하 도박에서 누적으로 이만큼 잃어도 숨겨진 문이 보임")] public int hiddenDoorLoss = 20000;
+        [Tooltip("행운 1당 도박에서 진 판을 한 번 더 굴릴 확률 (%) (행운 30 x 0.3 = 9%)")] [Range(0f, 1f)] public float luckGambleFactor = 0.3f;
+
+        [Header("털기 · 감옥")]
+        [Tooltip("은행 · 마권 도박장 문따기 성공률 (%) (실패하면 바로 감옥)")] [Range(1, 100)] public int heistChance = 30;
+        [Tooltip("주민 집 털면 얻는 돈 (최소 ~ 최대)")] public int burgleMin = 200, burgleMax = 900;
+        [Tooltip("은행 털면 얻는 돈 (최소 ~ 최대)")] public int bankLootMin = 3000, bankLootMax = 9000;
+        [Tooltip("마권 도박장 털면 얻는 돈 (최소 ~ 최대)")] public int hallLootMin = 2000, hallLootMax = 7000;
+        [Tooltip("보석금 = 최소액과 소지금의 이 비율 중 큰 쪽")] public int jailBailMin = 5000;
+        [Range(0f, 1f)] public float jailBailRatio = 0.2f;
+        [Tooltip("일해서 나가려면 해야 하는 작업 횟수 (한 번에 3시간)")] [Range(1, 10)] public int jailWork = 3;
+        [Tooltip("작업 한 번에 흐르는 시간 (분)")] public int jailWorkMinutes = 180;
+        [Tooltip("탈옥하다 잡히면 보석금 배율")] public float jailCaughtBailMul = 1.5f;
+
+        [Header("지하 도박장 추가 게임")]
+        [Tooltip("야바위(컵 돌리기): 공이 든 컵을 맞히면 판돈의 몇 배")] [Range(1.5f, 4f)] public float shellPay = 2.6f;
+        [Tooltip("야바위: 컵을 바꾸는 횟수 (판돈 1단계 기준, 단계마다 +3번 · 더 빨라짐)")] [Range(3, 15)] public int shellSwaps = 5;
+        [Tooltip("블랙잭: 이기면 판돈의 몇 배 / 처음 두 장 21(블랙잭)이면 몇 배")] public float blackjackWin = 2f, blackjackNatural = 2.5f;
+        [Tooltip("딜러가 이 점수 미만이면 카드를 더 받음")] [Range(15, 18)] public int blackjackDealerStand = 17;
+        [Tooltip("달팽이 경주: 순위별 우승 확률 (합 1). 날마다 어느 달팽이가 몇 번째인지 바뀜")] public float[] snailChance = { 0.32f, 0.25f, 0.19f, 0.14f, 0.10f };
+        [Tooltip("달팽이 경주 환급률 (배당 = 환급률 / 우승 확률)")] [Range(0.5f, 1f)] public float snailReturn = 0.9f;
+        [Tooltip("주사위: 두 눈이 같으면 (확률 1/6) 판돈의 몇 배")] [Range(2f, 6f)] public float diceDoublePay = 5f;
+        [Tooltip("복권 긁기: 그림별 당첨 배수 (당근 · 편자 · 말 · 트로피 · 왕관)")] public float[] scratchPay = { 2f, 3f, 5f, 10f, 50f };
+        [Tooltip("복권 긁기: 그림별 당첨 확률 (나머지는 꽝)")] public float[] scratchChance = { 0.14f, 0.07f, 0.035f, 0.015f, 0.002f };
     }
 
     /// <summary>시장에서 파는 음식 1종. forHorse면 고른 말에게 바로 먹인다</summary>
@@ -475,9 +515,18 @@ namespace HorseRanch
         public List<HorseData> horses = new List<HorseData>();
         public int[] items = new int[RanchConst.ItemCount];
         public int goldenTack;
+        [Tooltip("플레이어 기본 행운 (도박 · 소매치기 · 문따기 확률에 더해짐, 업적 보상 등으로 오름)")] public int luck;
+        [Tooltip("튜토리얼에서 받은 첫 말 (팔 수 없음)")] public int starterHorseId;
+        [Tooltip("암시장에서 연속으로 밤을 새운 횟수 (2번이면 경비대 단속)")] public int blackNights;
         public int deadCount;
         public bool[] specialists = new bool[RanchConst.StatCount];
         public int[] achievementDays = new int[RanchConst.AchievementCount]; // 0 = 미달성
+        [Tooltip("소매치기 · 문따기 성공 횟수 (업적)")] public int pickCount, lockCount;
+        [Tooltip("은행 · 도박장 털기: 이번에 연속 성공한 곳 (비트 1 은행, 2 도박장). 실패하면 0")] public int heistMask;
+        [Tooltip("오늘 문따기로 턴 집 이름 (하루 한 번씩)")] public System.Collections.Generic.List<string> burgled = new System.Collections.Generic.List<string>();
+        [Tooltip("만난 숨은 사람 (비트 1 도박 고수, 2 전설의 괴도, 4 도둑 잡기)")] public int metHidden;
+        [Tooltip("감옥: 갇혀 있는지, 보석금, 남은 작업 횟수, 들어온 횟수, 탈옥 성공 횟수")] public bool jailed;
+        public int jailBail, jailWorkLeft, jailCount, jailEscapes;
         public List<string> titles = new List<string>();
         public bool discount;
         public List<LogEntry> logs = new List<LogEntry>();
@@ -492,6 +541,10 @@ namespace HorseRanch
         [Tooltip("어제 경주 결과 (게시판용)")] public List<string> lastResults = new List<string>();
         [Tooltip("내일 경주 출주마 (게시판 예고용)")] public List<RaceDayState> tomorrow = new List<RaceDayState>();
         [Tooltip("분수에 동전을 던진 날 (그날 하루 행운)")] public int luckDay = -1;
+        [Tooltip("은행 대출 잔액")] public int loan;
+        [Tooltip("대출 상환 기한 날짜 (0 = 대출 없음)")] public int loanDueDay;
+        [Tooltip("오늘 주점에서 산 메뉴 수 (자고 나면 초기화)")] public int tavernBought;
+        [Tooltip("오늘 주점 주인에게 먹은 음식 비트 (1 국밥, 2 해장국, 4 식혜, 8 골든벨)")] public int tavernDishMask;
         [Tooltip("도박 고수에게 예언을 들은 날")] public int masterDay = -1;
         public List<string> masterTips = new List<string>();
 
@@ -502,6 +555,7 @@ namespace HorseRanch
         [Tooltip("쓰레기통별 오늘 뒤진 횟수 (자고 나면 초기화)")] public int[] binUses = new int[0];
         public bool[] secrets = new bool[RanchConst.SecretCount];
         [Tooltip("시장 음식별 오늘 구매 수 (자고 나면 초기화)")] public int[] foodBought = new int[0];
+        [Tooltip("오늘 터진 음식 조합 (비트, 자고 나면 초기화)")] public int comboMask;
         public int searchBoostDay = -1;
         public int coffeeDay = -1;
 
@@ -532,6 +586,7 @@ namespace HorseRanch
         [Tooltip("경주별 트랙 레코드")] public List<RaceRecord> trackRecords = new List<RaceRecord>();
         public int slotSpins;
         public int slotBestWin;
+        [Tooltip("슬롯머신 누적 잭팟 (0 = 아직 시작 전)")] public int slotJackpot;
 
         [Header("바깥 생활: 날씨 · 상인 · 낚시 · 야생마")]
         public int weather;                         // WeatherKind (오늘)
@@ -549,6 +604,7 @@ namespace HorseRanch
         public int thiefDoneDay = -1;               // 오늘 도둑 일이 끝남 (훔침 · 잡힘 · 놓침)
         public int thievesCaught;
         public int blackWins, blackLosses;
+        [Tooltip("지하 도박 누적 딴 돈 / 잃은 돈 (숨겨진 문 · 업적)")] public int blackWon, blackLost;
     }
 
     /// <summary>주민 의뢰 1건 (게시판 제안 + 수락한 것)</summary>

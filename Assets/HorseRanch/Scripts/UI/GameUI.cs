@@ -7,7 +7,7 @@ using UnityEngine.UI;
 
 namespace HorseRanch
 {
-    public enum WindowId { Stable = 0, Shop = 1, Breed = 2, Achievements = 3, Inventory = 4, Bet = 5, Exchange = 6, Entry = 7, Bulletin = 8, Map = 9, Market = 10, Records = 11, Slot = 12, Fishing = 13 }
+    public enum WindowId { Stable = 0, Shop = 1, Breed = 2, Achievements = 3, Inventory = 4, Bet = 5, Exchange = 6, Entry = 7, Bulletin = 8, Map = 9, Market = 10, Records = 11, Slot = 12, Fishing = 13, Casino = 14 }
 
     /// <summary>
     /// 마을 탐험형 UI 총괄: HUD, 상호작용 안내, 대화창, 기능 창, 경주 관람, 화면 전환(페이드), 게임 이벤트 연결.
@@ -76,6 +76,12 @@ namespace HorseRanch
         private bool inEnding;
         private bool gameOverShown;
         private string currentArea = "";
+
+        /// <summary>지금 코드가 기대하는 씬 버전. 자동 생성 구조가 바뀔 때마다 올린다</summary>
+        public const int RequiredSceneVersion = 49;
+        [Tooltip("이 씬을 만든 자동 생성 버전 (자동 생성이 채움). 코드보다 낮으면 Tools > HorseRanch > 전체 자동 생성을 다시 실행해야 함")]
+        [SerializeField] private int sceneVersion;
+        public int SceneVersion { get { return sceneVersion; } }
         private float ambientTimer = 3f;
         private bool racing;
         private List<Interactable> hallGuests;
@@ -145,6 +151,12 @@ namespace HorseRanch
             guide.Clear();
             RefreshHud();
             title.Show();   // 타이틀 화면부터 (이어하기 / 새 게임 / 설정 / 종료)
+            if (sceneVersion < RequiredSceneVersion)
+            {
+                // 코드만 바뀌고 씬을 다시 만들지 않으면 새 기능(도박 테이블 창 등)이 연결되지 않는다
+                Debug.LogWarning("[HorseRanch] 씬이 코드보다 오래됐습니다 (씬 " + sceneVersion + " < 코드 " + RequiredSceneVersion + "). Tools > HorseRanch > 전체 자동 생성을 실행하세요.");
+                toast.Show("씬이 오래됐어요. Play를 멈추고 Tools > HorseRanch > 전체 자동 생성을 실행하세요.", true);
+            }
         }
 
         /// <summary>타이틀에서 시작. fresh면 새 게임 + 안내, 아니면 저장된 곳부터</summary>
@@ -172,8 +184,9 @@ namespace HorseRanch
             else
             {
                 RefreshHud();
+                PutInJailIfJailed();
                 RefreshAreaAudio();
-                toast.Show(Game.State.day + "일차부터 이어합니다", true);
+                toast.Show(Game.State.day + "일차부터 이어합니다" + (Game.InJail ? " (감옥에 갇혀 있음)" : ""), true);
             }
         }
 
@@ -188,11 +201,12 @@ namespace HorseRanch
                 case "마권 도박장": audioManager.PlayBgm(BgmId.Hall); audioManager.PlayAmbience(AmbienceId.None, 0f); break;
                 case "경기장": audioManager.PlayBgm(BgmId.Stadium); audioManager.PlayAmbience(AmbienceId.None, 0f); break;
                 case "깊은 숲": audioManager.PlayBgm(BgmId.Ending); audioManager.PlayAmbience(AmbienceId.None, 0f); break;
+                case JailArea: audioManager.PlayBgm(BgmId.Jail); audioManager.PlayAmbience(AmbienceId.None, 0f); break;
                 default: audioManager.PlayBgm(BgmId.Town); audioManager.PlayAmbience(AmbienceId.None, 0f); break;
             }
             // 비 오는 날 실외: 빗소리 (실내는 작게)
             if (Game != null && Game.Weather == WeatherKind.Rain && currentArea != "마권 도박장" && currentArea != "경기장")
-                audioManager.PlayAmbience(AmbienceId.Rain, OutdoorAreas.Contains(currentArea) ? 0.9f : 0.3f);
+                audioManager.PlayAmbience(AmbienceId.Rain, WeatherAreas.Contains(currentArea) ? 0.9f : 0.3f);
         }
 
         /// <summary>도박장 고함 · 마구간 말 소리 · 경주 중 함성 (Update에서 호출)</summary>
@@ -455,7 +469,10 @@ namespace HorseRanch
         {
             locationText.text = name;
             if (name == currentArea) return;
+            string from = currentArea;
+            if (currentArea == BlackArea && name != MazeArea && Game != null) Game.State.blackNights = 0;   // 지상으로 나오면 밤샘 횟수 초기화
             currentArea = name;
+            OnAreaChangedJail(from, name);
             HideBubbles();
             if (name == "은행") audioManager.PlaySfx(SfxId.Bell);   // 문 열면 띠링
             ambientTimer = 1.5f;
@@ -605,7 +622,14 @@ namespace HorseRanch
                     toast.Show("벤치에 앉았다. 주민들 수다가 들린다… (방향키로 일어나기)", false);
                     break;
                 case InteractKind.Market:
-                    dialogue.Show(it.DisplayName, it.RandomLine(), new ModalAction("음식 보기", () => OpenWindow(WindowId.Market, "시장")), new ModalAction("나중에", null));
+                    // 분식집 · 사료 가게는 따로 판다 (이름에 '사료'가 들어가면 사료 가게)
+                    bool feed = it.DisplayName.Contains("사료");
+                    dialogue.Show(it.DisplayName, it.RandomLine(), new ModalAction(feed ? "말 사료 보기" : "분식 메뉴 보기", () =>
+                    {
+                        var mv = windows[(int)WindowId.Market].GetComponentInChildren<MarketView>(true);
+                        if (mv != null) mv.SetShop(feed);
+                        OpenWindow(WindowId.Market, feed ? "사료 가게" : "분식집");
+                    }), new ModalAction("나중에", null));
                     break;
                 default:
                     if (it.DisplayName == "엄마" && g.Tutorial == TutorialStep.TalkMom)
@@ -632,6 +656,24 @@ namespace HorseRanch
             var s = g.State;
             var b = g.Data.balance;
             g.AdvanceTutorial(TutorialStep.Bank);
+            string debt = g.HasDebt
+                ? "아버지 빚 <b>" + s.debt.ToString("N0") + "G</b> - 다음 상환 " + g.DaysToPayment + "일 뒤 " + g.NextPaymentDue.ToString("N0") + "G (연체 " + s.missedPayments + "/" + b.maxMissedPayments + ")"
+                : "아버지 빚은 모두 갚았습니다.";
+            string loan = s.loan > 0
+                ? "대출 <b>" + s.loan.ToString("N0") + "G</b> - " + (g.LoanDaysLeft >= 0 ? g.LoanDaysLeft + "일 안에 상환" : "<color=#B3342A>기한 지남</color>") + " (하루 이자 " + (b.loanDailyRate * 100f).ToString("0.#") + "%)"
+                : "대출 한도 " + g.LoanAvailable.ToString("N0") + "G (말이 많을수록 늘어요)";
+            dialogue.Show(name, "어서 오세요, 무엇을 도와드릴까요?\n" + debt + "\n" + loan,
+                new ModalAction("아버지 빚 갚기", () => AskDebt(name), ModalStyle.Primary, g.HasDebt),
+                new ModalAction("대출 받기 · 갚기", () => AskLoan(name)),
+                new ModalAction("나가기", null));
+        }
+
+        /// <summary>아버지 빚 상환</summary>
+        private void AskDebt(string name)
+        {
+            var g = Game;
+            var s = g.State;
+            var b = g.Data.balance;
             if (!g.HasDebt) { dialogue.Show(name, "빚을 모두 갚으셨네요. 아버님도 자랑스러워하실 겁니다."); return; }
             int next = g.NextPaymentDue;
             string body = "남은 빚 <b>" + s.debt.ToString("N0") + "G</b>\n다음 상환: " + g.DaysToPayment + "일 뒤 <b>" + next.ToString("N0") + "G</b> (아침에 자동 출금)"
@@ -641,6 +683,26 @@ namespace HorseRanch
                 new ModalAction("다음 상환금 미리 갚기 (" + next.ToString("N0") + "G)", () => { if (g.RepayDebt(next) > 0) audioManager.PlaySfx(SfxId.Coin); }, ModalStyle.Primary, next > 0 && s.gold >= next),
                 new ModalAction(ten.ToString("N0") + "G 갚기", () => { if (g.RepayDebt(ten) > 0) audioManager.PlaySfx(SfxId.Coin); }, ModalStyle.Normal, s.gold >= ten),
                 new ModalAction("전부 갚기 (" + s.debt.ToString("N0") + "G)", () => { if (g.RepayDebt(s.debt) > 0) audioManager.PlaySfx(SfxId.Fanfare); }, ModalStyle.Normal, s.gold >= s.debt),
+                new ModalAction("나가기", null));
+        }
+
+        /// <summary>은행 대출: 한도 안에서 빌리고, 이자가 붙기 전에 갚기</summary>
+        private void AskLoan(string name)
+        {
+            var g = Game;
+            var s = g.State;
+            var b = g.Data.balance;
+            int avail = g.LoanAvailable;
+            int small = Math.Min(10000, avail), repay = Math.Min(10000, s.loan);
+            string body = (s.loan > 0 ? "남은 대출 <b>" + s.loan.ToString("N0") + "G</b>, 기한 " + (g.LoanDaysLeft >= 0 ? g.LoanDaysLeft + "일 남음" : "지남") + "\n" : "")
+                + "더 빌릴 수 있는 돈 <b>" + avail.ToString("N0") + "G</b> (한도 " + g.LoanCap.ToString("N0") + "G)"
+                + "\n<size=85%><color=#566458>하루 이자 " + (b.loanDailyRate * 100f).ToString("0.#") + "%. 처음 빌린 날부터 " + b.loanDays + "일 안에 갚아야 하고, 기한을 넘기면 아침마다 소지금의 "
+                + (int)(b.loanSeizeRatio * 100f) + "%를 은행이 가져갑니다.</color></size>";
+            dialogue.Show(name, body,
+                new ModalAction(small.ToString("N0") + "G 빌리기", () => { if (g.TakeLoan(small)) { audioManager.PlaySfx(SfxId.Coin); AskLoan(name); } }, ModalStyle.Normal, small > 0),
+                new ModalAction("최대로 빌리기 (" + avail.ToString("N0") + "G)", () => { if (g.TakeLoan(avail)) { audioManager.PlaySfx(SfxId.Coin); AskLoan(name); } }, ModalStyle.Normal, avail > 0),
+                new ModalAction(repay.ToString("N0") + "G 갚기", () => { if (g.RepayLoan(repay) > 0) { audioManager.PlaySfx(SfxId.Coin); AskLoan(name); } }, ModalStyle.Normal, repay > 0 && s.gold >= repay),
+                new ModalAction("전부 갚기 (" + s.loan.ToString("N0") + "G)", () => { if (g.RepayLoan(s.loan) > 0) audioManager.PlaySfx(SfxId.Fanfare); }, ModalStyle.Primary, s.loan > 0 && s.gold >= s.loan),
                 new ModalAction("나가기", null));
         }
 
@@ -779,6 +841,7 @@ namespace HorseRanch
             StartFade(() =>
             {
                 Game.NextDay();
+                if (raid != null) raid.RestoreCrowd();
                 if (wakeMinute > 0) Game.SetClock(wakeMinute);
                 player.WarpTo(wakeCell, Vector2Int.down);
                 cameraFollow.Snap();

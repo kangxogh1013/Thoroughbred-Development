@@ -29,6 +29,10 @@ namespace HorseRanch
             EnsureTownState();
             Array.Clear(State.binUses, 0, State.binUses.Length);
             Array.Clear(State.foodBought, 0, State.foodBought.Length);
+            State.comboMask = 0;
+            if (State.burgled != null) State.burgled.Clear();   // 털 수 있는 집도 하루마다 초기화
+            State.tavernBought = 0;
+            State.tavernDishMask = 0;
             // 마을 생활 2: 아침 6시로 + 게시판 의뢰 교체
             EnsureLifeState();
             State.clock = B.dayStartMinute;
@@ -63,6 +67,7 @@ namespace HorseRanch
                 if (IsSearchBoosted)
                     for (int i = 0; i < Data.foods.Length; i++)
                         if (Data.foods[i].effect == FoodEffect.SearchBoost) { k = Math.Max(k, Data.foods[i].amount); break; }
+                if (HasCombo(1)) k = Math.Max(k, 2f);   // 김밥 + 라면 조합
                 return B.searchPerPress * k;
             }
         }
@@ -122,6 +127,7 @@ namespace HorseRanch
             {
                 if (f.effect == FoodEffect.SearchBoost && IsSearchBoosted) { reason = "오늘은 이미 배부름"; return false; }
                 if (f.effect == FoodEffect.Coffee && HasCoffee) { reason = "오늘은 이미 마심"; return false; }
+                if (State.foodBought[food] > 0) { reason = "오늘은 이미 먹음"; return false; }   // 사람 음식은 하루 한 번씩
                 return true;
             }
             var h = FindHorse(horseId);
@@ -130,6 +136,9 @@ namespace HorseRanch
             {
                 case FoodEffect.Condition: if (h.condition >= 100f) { reason = "컨디션 최고"; return false; } break;
                 case FoodEffect.Fatigue: if (h.fatigue <= 0f) { reason = "피로 없음"; return false; } break;
+                case FoodEffect.Both: if (h.fatigue <= 0f && h.condition >= 100f) { reason = "이미 최상"; return false; } break;
+                case FoodEffect.Heal: if (h.injury <= 0) { reason = "부상 없음"; return false; } break;
+                case FoodEffect.Bond: if (h.bond >= B.bondMax) { reason = "유대감 최고"; return false; } break;
                 case FoodEffect.PermanentStat:
                     if (stat < 0 || stat >= RanchConst.StatCount) { reason = "스탯을 고르세요"; return false; }
                     if (h.stats[stat] >= B.statCap) { reason = "이미 상한"; return false; }
@@ -165,6 +174,28 @@ namespace HorseRanch
                     State.coffeeDay = State.day;
                     RaiseToast(f.displayName + " 원샷 · 오늘은 걸어도 빠르게");
                     break;
+                case FoodEffect.Luck:
+                case FoodEffect.LateNight:
+                case FoodEffect.FishBoost:
+                case FoodEffect.Pickpocket:
+                case FoodEffect.Gossip:
+                    RaiseToast(f.displayName + " 냠냠 · " + f.description);
+                    break;
+                case FoodEffect.Both:
+                    h.condition = Math.Min(100f, h.condition + f.amount);
+                    h.fatigue = Math.Max(0f, h.fatigue - f.amount);
+                    RaiseToast(h.name + " 컨디션 +" + f.amount + " · 피로 -" + f.amount);
+                    break;
+                case FoodEffect.Heal:
+                    if (h.injury == 2) { h.injury = 1; RaiseToast(h.name + " 중상이 경상으로 호전"); }
+                    else { h.injury = 0; RaiseToast(h.name + " 부상이 나았다"); }
+                    h.injuryDays = 0;
+                    break;
+                case FoodEffect.Bond:
+                    h.bond = Math.Min(B.bondMax, h.bond + (int)f.amount);
+                    h.condition = Math.Min(100f, h.condition + 5f);
+                    RaiseToast(h.name + " 유대감 +" + (int)f.amount + " (지금 " + h.bond + ")");
+                    break;
                 case FoodEffect.Condition:
                     h.condition = Math.Min(100f, h.condition + f.amount);
                     RaiseToast(h.name + " 컨디션 +" + f.amount);
@@ -186,6 +217,7 @@ namespace HorseRanch
                     CheckMaster();
                     break;
             }
+            if (!f.forHorse) CheckFoodCombos();
             RaiseChanged();
             return true;
         }

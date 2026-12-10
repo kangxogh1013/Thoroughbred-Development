@@ -32,7 +32,22 @@ namespace HorseRanch
             new BlackItem { name = "근성 혈청", desc = "근성 영구 +3", price = 7000, raceOnly = false, stat = (int)StatType.Grit, amount = 3f, deathPct = 8 },
             new BlackItem { name = "만능 혈청", desc = "모든 능력 영구 +2", price = 20000, raceOnly = false, stat = -1, amount = 2f, deathPct = 18 },
             new BlackItem { name = "금단의 영약", desc = "모든 능력 영구 +5", price = 45000, raceOnly = false, stat = -1, amount = 5f, deathPct = 35 },
+            new BlackItem { name = "냉정의 안약", desc = "다음 경주 지능 30% 상승", price = 3500, raceOnly = true, stat = (int)StatType.Wisdom, amount = 1.3f, deathPct = 5 },
+            new BlackItem { name = "반사 신경 주사", desc = "다음 경주 반응속도 30% 상승", price = 3500, raceOnly = true, stat = (int)StatType.Agility, amount = 1.3f, deathPct = 7 },
+            new BlackItem { name = "반응 혈청", desc = "반응속도 영구 +3", price = 8000, raceOnly = false, stat = (int)StatType.Agility, amount = 3f, deathPct = 8 },
+            new BlackItem { name = "지능 혈청", desc = "지능 영구 +3", price = 8000, raceOnly = false, stat = (int)StatType.Wisdom, amount = 3f, deathPct = 8 },
         };
+
+        /// <summary>암시장 가게: 가게 하나당 물건 2개 (이름, 물건 번호 둘)</summary>
+        public static readonly string[] BlackStallNames = { "번개 약방", "각성제 노점", "통증 연구소", "혈청 상회", "두뇌 혈청방", "금단의 진열장" };
+        public static readonly int[,] BlackStallItems = { { 0, 9 }, { 1, 8 }, { 2, 5 }, { 3, 4 }, { 10, 11 }, { 6, 7 } };
+        public static int BlackStallCount { get { return BlackStallNames.Length; } }
+
+        /// <summary>숨겨진 문 (괴도의 미로): 지하 도박에서 이만큼 따거나 잃으면 보임</summary>
+        public bool HiddenDoorOpen { get { return State.blackWon >= B.hiddenDoorWin || State.blackLost >= B.hiddenDoorLoss; } }
+
+        /// <summary>행운이 도박을 돕는다: 지면 행운 비율만큼 한 번 더 굴릴 기회</summary>
+        bool LuckySave() { return rng.Next(1000) < LuckToday * B.luckGambleFactor * 10f; }
 
         /// <summary>암시장 물건을 사서 말에게 바로 쓴다. 죽으면 false + died. 결과 문장 반환</summary>
         public string UseBlackItem(int itemIndex, int horseId, out bool died)
@@ -92,6 +107,7 @@ namespace HorseRanch
             if (!TakeBet(bet)) return -1;
             d1 = 1 + rng.Next(6); d2 = 1 + rng.Next(6);
             bool win = ((d1 + d2) % 2 == 1) == odd;
+            if (!win && LuckySave()) { d1 = 1 + rng.Next(6); d2 = 1 + rng.Next(6); win = ((d1 + d2) % 2 == 1) == odd; }
             return PayBet(bet, win ? (int)(bet * 1.9f) : 0, "주사위 홀짝");
         }
 
@@ -113,6 +129,7 @@ namespace HorseRanch
             if (!TakeBet(bet)) return -1;
             next = 1 + rng.Next(13);
             bool win = high ? next > shown : next < shown;
+            if (!win && LuckySave()) { next = 1 + rng.Next(13); win = high ? next > shown : next < shown; }
             return PayBet(bet, win ? (int)(bet * odds) : 0, "하이로우");
         }
 
@@ -123,6 +140,7 @@ namespace HorseRanch
             if (!TakeBet(bet)) return -1;
             number = rng.Next(13);
             int color = number == 0 ? 2 : number % 2 == 1 ? 0 : 1;   // 0 빨강, 1 검정, 2 초록
+            if (color != pick && LuckySave()) { number = rng.Next(13); color = number == 0 ? 2 : number % 2 == 1 ? 0 : 1; }
             int pay = color != pick ? 0 : pick == 2 ? bet * 12 : bet * 2;
             return PayBet(bet, pay, "룰렛");
         }
@@ -137,7 +155,9 @@ namespace HorseRanch
         int PayBet(int bet, int pay, string game)
         {
             State.gold += pay;
-            if (pay > 0) State.blackWins++; else State.blackLosses++;
+            if (pay > bet) State.blackWins++; else if (pay < bet) State.blackLosses++;   // 비기면 (판돈 그대로 돌려받음) 승패 없음
+            if (pay > bet) State.blackWon += pay - bet; else State.blackLost += bet - pay;   // 누적 딴 돈 · 잃은 돈 (숨겨진 문 · 업적)
+            OnGambleSettled(game, bet, pay);
             if (pay >= bet * 5) AddLog("지하 도박장 " + game + " 대박! " + Gold(pay));
             RaiseChanged();
             CheckBankrupt();
@@ -181,6 +201,7 @@ namespace HorseRanch
             State.thiefStolen = 0;
             State.thiefDoneDay = State.day;
             State.thievesCaught++;
+            MetHidden(4);
             AddLog("도둑을 붙잡았다! 되찾은 돈 " + Gold(stolen) + " + 현상금 " + Gold(bounty));
             RaiseChanged();
             return bounty;
@@ -193,6 +214,7 @@ namespace HorseRanch
             State.gold += bounty;
             State.thiefDoneDay = State.day;
             State.thievesCaught++;
+            MetHidden(4);
             AddLog("수상한 사람의 정체를 밝혀 경비대에 넘겼다. 현상금 " + Gold(bounty));
             RaiseChanged();
             return bounty;
@@ -225,10 +247,12 @@ namespace HorseRanch
         public int Pickpocket(string target)
         {
             if (!State.skillPickpocket) return 0;
-            if (rng.Next(100) < B.pickpocketChance)
+            if (rng.Next(100) < Math.Min(98, B.pickpocketChance + SkillBonus))   // 라면 · 행운이 성공률을 올림
             {
                 int got = 50 + rng.Next(351);
                 State.gold += got;
+                State.pickCount++;
+                CheckActivityFeats();
                 AddLog(target + "의 주머니에서 " + Gold(got) + "을 슬쩍했다.");
                 RaiseChanged();
                 return got;
@@ -240,7 +264,7 @@ namespace HorseRanch
             return -fine;
         }
 
-        public bool TryLockpick() { return State.skillLockpick && rng.Next(100) < B.lockpickChance; }
+        public bool TryLockpick() { return TryLockpick(false); }
 
         public void FindBlackMarket()
         {

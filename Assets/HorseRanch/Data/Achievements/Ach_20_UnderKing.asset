@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 96655474840cc6f419d4463dbd7c8c70, type: 3}
+  m_Name: Ach_20_UnderKing
+  m_EditorClassIdentifier: Assembly-CSharp::HorseRanch.AchievementDefinitionSO
+  achievement:
+    id: 20
+    displayName: "\uC9C0\uD558\uC758 \uC655"
+    description: "\uC9C0\uD558 \uB3C4\uBC15\uC7A5\uC5D0\uC11C \uB204\uC801 100,000G
+      \uB530\uAE30"
+    rewardText: "\uCE6D\uD638 \u300C\uC9C0\uD558\uC758 \uC655\u300D"
+    rewardGold: 0
+    rewardTitle: "\uC9C0\uD558\uC758 \uC655"

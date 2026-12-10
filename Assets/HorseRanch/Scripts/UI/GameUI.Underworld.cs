@@ -5,13 +5,15 @@ using UnityEngine;
 namespace HorseRanch
 {
     /// <summary>
-    /// GameUI 확장: 수상한 사람(도둑 추격 · 현상금), 화가 집 책상 밑 암시장(불법약 · 혈청 · 지하 도박 3종),
+    /// GameUI 확장: 수상한 사람(도둑 추격 · 현상금), 화가 집 책상 밑 암시장(불법약 · 혈청 · 지하 도박 7종),
     /// 전설의 괴도(소매치기 · 문따기), 암시장 안에서는 새벽 2시에도 쓰러지지 않음.
     /// </summary>
     public partial class GameUI
     {
         [Header("암시장 · 수상한 사람")]
         [SerializeField] private BlackMarketHatch hatch;
+        [Tooltip("지하 도박장 테이블 창 (주사위 · 카드 · 룰렛 · 블랙잭 · 야바위 · 달팽이 · 복권)")]
+        [SerializeField] private CasinoView casino;
         [Tooltip("계단을 내려가면 도착하는 암시장 칸")]
         [SerializeField] private Vector2Int blackMarketEntry;
         [Tooltip("도둑이 달아날 때 이동 속도 배율 (플레이어 달리기로 따라잡을 수 있게)")]
@@ -20,7 +22,6 @@ namespace HorseRanch
         private const string BlackArea = "암시장";
         private Interactable thief;
         private float stealTimer, fleeTimer;
-        private bool passOutPending;
         private readonly HashSet<string> pickedToday = new HashSet<string>();
         private int pickedDay = -1;
 
@@ -131,10 +132,75 @@ namespace HorseRanch
                 case InteractKind.Thief: TalkThief(); return true;
                 case InteractKind.BlackDesk: AskDesk(); return true;
                 case InteractKind.BlackShop: AskBlackShop(it.Param, 0); return true;
-                case InteractKind.Gamble: AskBet(it.Param); return true;
-                case InteractKind.MasterThief: AskMasterThief(); return true;
+                case InteractKind.Gamble: OpenCasino(it.Param); return true;
+                case InteractKind.MasterThief: g.MetHidden(2); AskMasterThief(); return true;
+                case InteractKind.TavernPatron:
+                    dialogue.Show(it.DisplayName, g.PatronHint(it.Param) + "\n<size=80%><color=#566458>손님마다 하루 한 가지 이야기를 해요. 더 확실한 이야기는 테이블에서 안주를 시키면 들려줘요.</color></size>");
+                    return true;
+                case InteractKind.TavernBar: AskTavernOwner(it.DisplayName); return true;
+                case InteractKind.TavernTable: AskTavernTable(); return true;
             }
             return false;
+        }
+
+        /// <summary>주점 주인: 음식 (내 효과) + 골든벨 (손님 전원에게 한턱)</summary>
+        private void AskTavernOwner(string name)
+        {
+            var g = Game;
+            var opts = new List<ModalAction>();
+            for (int i = 0; i < RanchGame.TavernDishes.Length; i++)
+            {
+                int k = i, price = RanchGame.TavernDishPrices[i];
+                bool done = g.Dish(i);
+                string label = RanchGame.TavernDishes[i] + " " + price.ToString("N0") + "G - " + (done ? "오늘 먹음" : RanchGame.TavernDishDesc[i]);
+                opts.Add(new ModalAction(label, () =>
+                {
+                    if (!g.BuyTavernDish(k)) return;
+                    audioManager.PlaySfx(SfxId.Coin, 0.6f);
+                    if (k == 3) RingGoldenBell();
+                    else toast.Show(RanchGame.TavernDishes[k] + " 한 그릇 뚝딱! " + RanchGame.TavernDishDesc[k], false);
+                }, k == 3 ? ModalStyle.Primary : ModalStyle.Normal, !done && g.State.gold >= price));
+            }
+            opts.Add(new ModalAction("나중에", null));
+            dialogue.Show(name, "어서 와요. 따뜻한 거 한 그릇 할래요? 기분 좋으면 골든벨도 울려 보고.\n<size=80%><color=#566458>경주 이야기가 듣고 싶으면 손님들 테이블에서 안주를 시켜 봐요.</color></size>", opts.ToArray());
+        }
+
+        /// <summary>골든벨: 손님 전원 환호 + 손님 이야기를 한꺼번에</summary>
+        private void RingGoldenBell()
+        {
+            var g = Game;
+            audioManager.PlaySfx(SfxId.Bell, 0.9f);
+            audioManager.PlaySfx(SfxId.Cheer, 0.7f);
+            var sb = new StringBuilder("\"오늘 술값은 내가 낸다!\" 주점이 떠나가라 환호성이 터진다.\n<size=85%>");
+            for (int i = 0; i < 5; i++) sb.Append("- ").Append(g.PatronHint(i)).Append("\n");
+            sb.Append("</size><size=80%><color=#2A6A3D>오늘 행운 +15, 테이블 힌트 2번 공짜</color></size>");
+            dialogue.Show("골든벨", sb.ToString());
+        }
+
+        /// <summary>주점 테이블: 안주를 시키면 테이블 손님이 더 확실한 경주 힌트를 들려줌</summary>
+        private void AskTavernTable() { AskTavernBar("테이블 주문"); }
+
+        private void AskTavernBar(string name)
+        {
+            var g = Game;
+            int free = g.TavernFreeLeft;
+            string[] what = { "1등 후보 둘", "1, 2등 (순서 모름)", "1 ~ 3등 순서" };
+            var opts = new List<ModalAction>();
+            for (int i = 0; i < RanchGame.TavernMenu.Length; i++)
+            {
+                int k = i, price = g.TavernPrice(i);
+                string label = RanchGame.TavernMenu[i] + " " + (free > 0 ? "(공짜)" : price.ToString("N0") + "G") + " - " + what[i];
+                opts.Add(new ModalAction(label, () =>
+                {
+                    string hint = g.BuyTavernHint(k);
+                    if (hint == null) return;
+                    audioManager.PlaySfx(SfxId.Coin, 0.6f);
+                    dialogue.Show("옆 테이블 손님", hint);
+                }, k == 2 ? ModalStyle.Primary : ModalStyle.Normal, free > 0 || g.State.gold >= price));
+            }
+            opts.Add(new ModalAction("나중에", null));
+            dialogue.Show(name, "손님들이 슬쩍 쳐다본다. 안주를 하나 시켜 주면 입이 풀릴 것 같다. 비싼 걸 시킬수록 확실한 얘기가 나온다."
+                + (free > 0 ? "\n<size=85%><color=#2A6A3D>오늘 먹은 튀김 덕에 " + free + "번은 공짜!</color></size>" : ""), opts.ToArray());
         }
 
         private void TalkThief()
@@ -200,27 +266,25 @@ namespace HorseRanch
         }
 
         // ===== 불법약 · 혈청 (말 고르기 → 바로 사용) =====
+        /// <summary>노점 하나 = 물건 2개 (RanchGame.BlackStallItems)</summary>
         private void AskBlackShop(int shop, int page)
         {
             var g = Game;
-            var items = new List<int>();
-            for (int i = 0; i < RanchGame.BlackItems.Length; i++) if (RanchGame.BlackItems[i].raceOnly == (shop == 0)) items.Add(i);
-            string who = shop == 0 ? "약장수" : "혈청 상인";
-            int per = 3, pages = (items.Count + per - 1) / per;
-            page = Mathf.Clamp(page, 0, pages - 1);
-            var body = new StringBuilder(shop == 0 ? "효과는 확실하지. 대신 말이 버틸지는… 운이야. 다음 경주 한 번만 듣는다." : "한 번 맞으면 평생 가는 힘이야. 심장이 약한 말은 못 버티지만.");
+            shop = Mathf.Clamp(shop, 0, RanchGame.BlackStallCount - 1);
+            string who = RanchGame.BlackStallNames[shop];
+            var body = new StringBuilder("싸게는 못 줘. 대신 확실하지. 말이 버틸지는… 운이야.");
             body.Append("\n<size=80%>");
             var opts = new List<ModalAction>();
-            for (int k = page * per; k < Mathf.Min(items.Count, page * per + per); k++)
+            for (int k = 0; k < 2; k++)
             {
-                int idx = items[k];
+                int idx = RanchGame.BlackStallItems[shop, k];
                 var it = RanchGame.BlackItems[idx];
-                body.Append("<b>").Append(it.name).Append("</b> ").Append(it.desc).Append(" - ").Append(it.price.ToString("N0")).Append("G <color=#C0392B>사망 ").Append(it.deathPct).Append("%</color>\n");
+                body.Append("<b>").Append(it.name).Append("</b> ").Append(it.desc).Append(it.raceOnly ? " (다음 경주 1회)" : " (영구)")
+                    .Append(" - ").Append(it.price.ToString("N0")).Append("G <color=#C0392B>사망 ").Append(it.deathPct).Append("%</color>\n");
                 opts.Add(new ModalAction(it.name + " (" + it.price.ToString("N0") + "G)", () => ChooseHorse(it.name + "을(를) 누구에게?", 0, h => ApplyBlack(idx, h)), ModalStyle.Normal, g.State.gold >= it.price));
             }
             body.Append("</size>");
-            if (pages > 1) opts.Add(new ModalAction(page + 1 < pages ? "다음 물건" : "처음 물건", () => AskBlackShop(shop, (page + 1) % pages)));
-            else opts.Add(new ModalAction("나가기", null));
+            opts.Add(new ModalAction("나가기", null));
             dialogue.Show(who, body.ToString().TrimEnd(), opts.ToArray());
         }
 
@@ -252,92 +316,12 @@ namespace HorseRanch
             dialogue.Show("", question, opts.ToArray());
         }
 
-        // ===== 지하 도박 3종 =====
-        private static readonly string[] GameNames = { "주사위 홀짝", "하이로우", "룰렛" };
-
-        private void AskBet(int game)
+        // ===== 지하 도박장: 테이블마다 전용 창에서 직접 보여 주는 연출 =====
+        private void OpenCasino(int game)
         {
-            var g = Game;
-            var bets = g.Data.balance.blackBets;
-            string rules = game == 0 ? "주사위 두 개를 굴려 합이 홀인지 짝인지. 맞히면 1.9배."
-                : game == 1 ? "보여 준 카드(1~13)보다 다음 카드가 높을지 낮을지. 어려운 쪽일수록 배당이 커. 같으면 집이 이겨."
-                : "0부터 12까지. 홀수 빨강 · 짝수 검정은 2배, 0 초록은 12배.";
-            var opts = new List<ModalAction>();
-            for (int i = 0; i < bets.Length && i < 3; i++)
-            {
-                int bet = bets[i];
-                opts.Add(new ModalAction(bet.ToString("N0") + "G 걸기", () => PlayGame(game, bet), ModalStyle.Normal, g.State.gold >= bet));
-            }
-            opts.Add(new ModalAction("그만두기", null));
-            dialogue.Show(GameNames[game] + " 딜러", rules + "\n<size=80%><color=#566458>소지금 " + g.State.gold.ToString("N0") + "G - 오늘 지하 도박 " + g.State.blackWins + "승 " + g.State.blackLosses + "패</color></size>", opts.ToArray());
-        }
-
-        private void PlayGame(int game, int bet)
-        {
-            var g = Game;
-            string dealer = GameNames[game] + " 딜러";
-            if (game == 0)
-            {
-                dialogue.Show(dealer, "홀이야, 짝이야?",
-                    new ModalAction("홀", () => DiceResult(bet, true), ModalStyle.Primary), new ModalAction("짝", () => DiceResult(bet, false), ModalStyle.Primary), new ModalAction("그만두기", null));
-            }
-            else if (game == 1)
-            {
-                int shown = g.HighLowCard();
-                float hi = RanchGame.HighLowOdds(shown, true), lo = RanchGame.HighLowOdds(shown, false);
-                dialogue.Show(dealer, "카드는 <b>" + CardName(shown) + "</b>. 다음 카드는?",
-                    new ModalAction(hi > 0f ? "높다 (" + hi.ToString("0.0") + "배)" : "높다 (불가)", () => CardResult(bet, shown, true), ModalStyle.Primary, hi > 0f),
-                    new ModalAction(lo > 0f ? "낮다 (" + lo.ToString("0.0") + "배)" : "낮다 (불가)", () => CardResult(bet, shown, false), ModalStyle.Primary, lo > 0f),
-                    new ModalAction("그만두기", null));
-            }
-            else
-            {
-                dialogue.Show(dealer, "어디에 걸겠어?",
-                    new ModalAction("빨강 (2배)", () => WheelResult(bet, 0), ModalStyle.Primary),
-                    new ModalAction("검정 (2배)", () => WheelResult(bet, 1), ModalStyle.Primary),
-                    new ModalAction("초록 0 (12배)", () => WheelResult(bet, 2), ModalStyle.Normal),
-                    new ModalAction("그만두기", null));
-            }
-        }
-
-        private static string CardName(int c) { return c == 1 ? "A" : c == 11 ? "J" : c == 12 ? "Q" : c == 13 ? "K" : c.ToString(); }
-
-        private void DiceResult(int bet, bool odd)
-        {
-            int d1, d2;
-            int pay = Game.PlayDice(bet, odd, out d1, out d2);
-            if (pay < 0) return;
-            audioManager.PlaySfx(SfxId.Click);
-            GambleOutcome(0, bet, pay, "딸그락… <b>" + d1 + "</b>과 <b>" + d2 + "</b>, 합 " + (d1 + d2) + " (" + ((d1 + d2) % 2 == 1 ? "홀" : "짝") + ")");
-        }
-
-        private void CardResult(int bet, int shown, bool high)
-        {
-            int next;
-            int pay = Game.PlayHighLow(bet, shown, high, out next);
-            if (pay < 0) return;
-            audioManager.PlaySfx(SfxId.Click);
-            GambleOutcome(1, bet, pay, CardName(shown) + " 다음 카드는 <b>" + CardName(next) + "</b>");
-        }
-
-        private void WheelResult(int bet, int pick)
-        {
-            int n;
-            int pay = Game.PlayRoulette(bet, pick, out n);
-            if (pay < 0) return;
-            audioManager.PlaySfx(SfxId.Click);
-            string color = n == 0 ? "<color=#2A8A3D>초록</color>" : n % 2 == 1 ? "<color=#C0392B>빨강</color>" : "검정";
-            GambleOutcome(2, bet, pay, "구슬이 멈춘 곳은 <b>" + n + "</b> " + color);
-        }
-
-        private void GambleOutcome(int game, int bet, int pay, string what)
-        {
-            if (pay > 0) audioManager.PlaySfx(pay >= bet * 5 ? SfxId.Fanfare : SfxId.Coin);
-            string res = pay > 0 ? "<color=#2A6A3D><b>" + pay.ToString("N0") + "G 획득!</b></color>" : "<color=#8B3A3A>판돈을 잃었다.</color>";
-            dialogue.Show(GameNames[game] + " 딜러", what + "\n" + res,
-                new ModalAction("한 판 더 (" + bet.ToString("N0") + "G)", () => PlayGame(game, bet), ModalStyle.Primary, Game.State.gold >= bet),
-                new ModalAction("판돈 바꾸기", () => AskBet(game)),
-                new ModalAction("그만두기", null));
+            if (casino == null) return;
+            casino.SetGame(game);
+            OpenWindow(WindowId.Casino, RanchGame.CasinoGames[Mathf.Clamp(game, 0, RanchGame.CasinoGames.Length - 1)] + " 테이블");
         }
 
         // ===== 전설의 괴도 =====
@@ -404,21 +388,31 @@ namespace HorseRanch
             return true;
         }
 
-        /// <summary>새벽 2시: 암시장 안이면 쓰러지지 않고, 밖으로 나가는 순간 쓰러진다</summary>
+        /// <summary>새벽 2시: 암시장 안이면 쓰러지지 않고 밤을 꼬박 새워 다음 날 아침으로 넘어감 (시간은 계속 흐름)</summary>
         private bool HoldPassOut()
         {
-            if (currentArea != BlackArea) return false;
-            if (!passOutPending) toast.Show("새벽 2시. 여기선 아무도 잠들지 않는다… (지상으로 나가면 바로 쓰러질 거다)", true);
-            passOutPending = true;
+            if (currentArea == JailArea && Game.InJail) { SleepInJail(); return true; }   // 감옥에선 그대로 잠듦
+            if (currentArea != BlackArea && currentArea != MazeArea) return false;
+            StayUpAllNight();
             return true;
         }
 
-        private void CheckPendingPassOut()
+        private void StayUpAllNight()
         {
-            if (!passOutPending || currentArea == BlackArea || IsBusy) return;
-            passOutPending = false;
-            if (Game.ClockMinute >= Game.Data.balance.passOutMinute)
-                dialogue.ShowThen("", "지상의 차가운 새벽 공기를 마시자 다리에 힘이 풀렸다…", PassOut);
+            StartFade(() =>
+            {
+                Game.NextDay();   // 못 본 경주 정산 + 날짜 넘김 (아침 6시)
+                Game.State.blackNights++;
+                if (raid != null && Game.State.blackNights < 2) raid.RestoreCrowd();
+                toast.Show("암시장에서 밤을 꼬박 새웠다. " + Game.State.day + "일차 아침…", true);
+                while (autoRaceNews.Count > 0) toast.Show(autoRaceNews.Dequeue(), false);
+                OnBlackMarketDawn();
+            });
         }
+
+        /// <summary>암시장 밤샘 다음 날 아침 (연속 2번이면 경비대 단속)</summary>
+        partial void OnBlackMarketDawn();
+
+        private void CheckPendingPassOut() { }
     }
 }

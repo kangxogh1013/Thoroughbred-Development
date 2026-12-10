@@ -51,6 +51,7 @@ MonoBehaviour:
     tipPrice: 300
     coinPrice: 100
     luckChance: 0.33333334
+    fountainLuck: 15
     masterTruthChance: 0.33333334
     marketSimulations: 200
     npcPool:
@@ -91,6 +92,13 @@ MonoBehaviour:
     debtFirstDay: 10
     debtInterval: 7
     debtPayment: 8000
+    loanBase: 20000
+    loanPerHorse: 8000
+    loanMax: 120000
+    loanDailyRate: 0.02
+    loanDays: 10
+    loanSeizeRatio: 0.5
+    tavernPrices: e8030000c409000088130000
     latePenalty: 3000
     maxMissedPayments: 3
     freeBetMax: 1000
@@ -109,7 +117,7 @@ MonoBehaviour:
     lateMinute: 1440
     passOutMinute: 1560
     oversleepMinute: 480
-    minutesPerSecond: 10
+    minutesPerSecond: 4
     requestOffers: 3
     requestMaxActive: 2
     requestDays: 3
@@ -120,6 +128,71 @@ MonoBehaviour:
     bondConditionBonus: 1.5
     rideSpeedScale: 1.8
     slotBets: 640000002c010000f4010000
+    slotJackpotStart: 5000
+    slotJackpotShare: 0.03
     slotWeights: 060000000500000004000000030000000200000001000000
     slotTriple: 080000000c00000014000000230000004600000096000000
     slotCherryPair: 1.5
+    weatherChance: 34000000160000001200000008000000
+    rainSpeed: 0.93
+    rainStamina: 1.06
+    snowSpeed: 0.9
+    snowAgility: 1.08
+    merchantInterval: 7
+    merchantHorseBonus: 14
+    merchantPricePerStat: 260
+    fishingMinutes: 12
+    biteWindow: 0.9
+    wildChance: 45
+    tameChance: 230000004100000014000000
+    thiefChance: 40
+    thiefMinPct: 10
+    thiefMaxPct: 50
+    thiefBountyRate: 0.3
+    thiefEscapeSeconds: 45
+    blackBets: f4010000d007000088130000
+    pickpocketFee: 30000
+    lockpickFee: 20000
+    pickpocketChance: 65
+    pickpocketFine: 1000
+    lockpickChance: 80
+    hiddenDoorWin: 20000
+    hiddenDoorLoss: 20000
+    luckGambleFactor: 0.3
+    heistChance: 30
+    burgleMin: 200
+    burgleMax: 900
+    bankLootMin: 3000
+    bankLootMax: 9000
+    hallLootMin: 2000
+    hallLootMax: 7000
+    jailBailMin: 5000
+    jailBailRatio: 0.2
+    jailWork: 3
+    jailWorkMinutes: 180
+    jailCaughtBailMul: 1.5
+    shellPay: 2.6
+    shellSwaps: 5
+    blackjackWin: 2
+    blackjackNatural: 2.5
+    blackjackDealerStand: 17
+    snailChance:
+    - 0.32
+    - 0.25
+    - 0.19
+    - 0.14
+    - 0.1
+    snailReturn: 0.9
+    diceDoublePay: 5
+    scratchPay:
+    - 2
+    - 3
+    - 5
+    - 10
+    - 50
+    scratchChance:
+    - 0.14
+    - 0.07
+    - 0.035
+    - 0.015
+    - 0.002

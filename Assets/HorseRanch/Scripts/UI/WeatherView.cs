@@ -15,8 +15,9 @@ namespace HorseRanch
         [SerializeField] private Image gloom;
 
         [Header("움직임")]
-        [SerializeField] private Vector2 rainScroll = new Vector2(0.35f, -2.4f);
-        [SerializeField] private Vector2 snowScroll = new Vector2(0.05f, -0.18f);
+        [Tooltip("빗줄기 흐름 (x 옆바람, y 떨어지는 속도: 양수 = 위에서 아래로)")]
+        [SerializeField] private Vector2 rainScroll = new Vector2(0.35f, 2.4f);
+        [SerializeField] private Vector2 snowScroll = new Vector2(0.05f, 0.18f);
         [Tooltip("빗줄기 · 눈송이 타일 반복 횟수 (화면 가로 기준)")]
         [SerializeField] [Range(1f, 8f)] private float tiles = 3f;
 
@@ -62,14 +63,15 @@ namespace HorseRanch
             float aspect = Screen.height > 0 ? Screen.width / (float)Screen.height : 1.78f;
             if (rain.enabled)
             {
-                rainUv += rainScroll * Time.deltaTime;
-                rain.uvRect = new Rect(rainUv.x % 1f, rainUv.y % 1f, tiles, tiles / aspect);
+                // uv를 위로 밀면(+y) 그림은 화면에서 아래로 내려간다 → 비가 위에서 아래로
+                rainUv += new Vector2(rainScroll.x, Mathf.Abs(rainScroll.y)) * Time.deltaTime;
+                rain.uvRect = new Rect(Mathf.Repeat(rainUv.x, 1f), Mathf.Repeat(rainUv.y, 1f), tiles, tiles / aspect);
             }
             if (snow.enabled)
             {
-                snowUv += snowScroll * Time.deltaTime;
+                snowUv += new Vector2(snowScroll.x, Mathf.Abs(snowScroll.y)) * Time.deltaTime;
                 float sway = Mathf.Sin(Time.time * 0.7f) * 0.02f;
-                snow.uvRect = new Rect((snowUv.x + sway) % 1f, snowUv.y % 1f, tiles * 0.8f, tiles * 0.8f / aspect);
+                snow.uvRect = new Rect(Mathf.Repeat(snowUv.x + sway, 1f), Mathf.Repeat(snowUv.y, 1f), tiles * 0.8f, tiles * 0.8f / aspect);
             }
         }
 

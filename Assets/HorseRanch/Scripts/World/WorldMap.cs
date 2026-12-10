@@ -13,6 +13,8 @@ namespace HorseRanch
 
         private readonly Dictionary<Vector2Int, GridMover> occupants = new Dictionary<Vector2Int, GridMover>();
         private readonly Dictionary<Vector2Int, Interactable> interactables = new Dictionary<Vector2Int, Interactable>();
+        // 실행 중에 막히는 칸 (야생마가 있는 날만 막힘 등)
+        private readonly HashSet<Vector2Int> dynamicBlocks = new HashSet<Vector2Int>();
 
         public WorldArea[] Areas { get { return areas; } }
 
@@ -27,7 +29,13 @@ namespace HorseRanch
         public bool IsWalkable(Vector2Int cell)
         {
             var a = AreaAt(cell);
-            return a != null && !a.IsBlocked(cell);
+            return a != null && !a.IsBlocked(cell) && !dynamicBlocks.Contains(cell);
+        }
+
+        /// <summary>실행 중에 칸을 막거나 풂 (구역 지형 데이터는 그대로)</summary>
+        public void SetDynamicBlock(Vector2Int cell, bool blocked)
+        {
+            if (blocked) dynamicBlocks.Add(cell); else dynamicBlocks.Remove(cell);
         }
 
         public bool IsFree(Vector2Int cell) { return IsWalkable(cell) && !occupants.ContainsKey(cell); }

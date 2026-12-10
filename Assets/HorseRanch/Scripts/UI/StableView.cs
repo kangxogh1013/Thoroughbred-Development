@@ -58,7 +58,11 @@ namespace HorseRanch
             drinkButton.onClick.AddListener(() => Game.UseItem(selectedId, ItemType.EnergyDrink));
             healButton.onClick.AddListener(() => Game.UseItem(selectedId, ItemType.Medicine));
             nutrientButton.onClick.AddListener(() => Game.UseItem(selectedId, ItemType.Nutrient));
-            tackButton.onClick.AddListener(() => Game.UseGoldenTack(selectedId));
+            tackButton.onClick.AddListener(() =>
+            {
+                var sel = Game.FindHorse(selectedId);
+                if (sel != null && sel.tack) Game.RemoveGoldenTack(selectedId); else Game.UseGoldenTack(selectedId);
+            });
             sellButton.onClick.AddListener(OnSell);
         }
 
@@ -161,10 +165,10 @@ namespace HorseRanch
             nutrientButton.interactable = !h.nutrient && !h.retired && items[(int)ItemType.Nutrient] > 0;
             nutrientLabel.text = "영양제 (" + items[(int)ItemType.Nutrient] + ")";
             tackButton.gameObject.SetActive(Game.State.goldenTack > 0 || h.tack);
-            tackButton.interactable = !h.tack && Game.State.goldenTack > 0;
-            tackLabel.text = h.tack ? "황금 마구 장착됨" : "황금 마구 장착 (" + Game.State.goldenTack + ")";
-            sellButton.interactable = !h.IsTraining && !Game.IsEnteredAnywhere(h.id);
-            sellLabel.text = "판매 " + Gold(Game.SellPrice(h));
+            tackButton.interactable = h.tack || Game.State.goldenTack > 0;
+            tackLabel.text = h.tack ? "황금 마구 벗기기" : "황금 마구 장착 (" + Game.State.goldenTack + ")";
+            sellButton.interactable = !h.IsTraining && !Game.IsEnteredAnywhere(h.id) && !Game.IsStarter(h);
+            sellLabel.text = Game.IsStarter(h) ? "판매 불가 (첫 말)" : "판매 " + Gold(Game.SellPrice(h));
         }
 
         private static string Chips(HorseData h)

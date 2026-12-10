@@ -17,6 +17,12 @@ namespace HorseRanch.EditorTools
 
             var content = GetOrCreate<ContentTableSO>(HorseRanchPaths.Data + "/ContentTable.asset", out created);
             if (overwrite && !created) CopyDefaults(content, ScriptableObject.CreateInstance<ContentTableSO>());
+            else if (!created)
+            {
+                // 새 버전에서 추가된 음식(분식 · 말 사료)은 기존 에셋 뒤에 덧붙인다
+                int added = content.EditorMergeFoods(ScriptableObject.CreateInstance<ContentTableSO>());
+                if (added > 0) { EditorUtility.SetDirty(content); Debug.Log("[HorseRanch] 새 음식 " + added + "개를 데이터에 추가했습니다."); }
+            }
 
             // 대회 2종
             var races = new[]
@@ -33,7 +39,7 @@ namespace HorseRanch.EditorTools
                 MakeItem("Item_EnergyDrink", overwrite, ItemType.EnergyDrink, "에너지 드링크", 2000, "진행 중인 훈련 게이지 50% 단축"),
             };
 
-            // 업적 12종
+            // 업적 22종
             var achievements = new[]
             {
                 MakeAch(AchievementId.SilverHorse, overwrite, "콩의 말", "한 마리 말이 1위 없이 단거리·장거리에서 모두 2위 기록", "칭호 「만년 2등」 + 5,000G", 5000, "만년 2등"),
@@ -48,6 +54,16 @@ namespace HorseRanch.EditorTools
                 MakeAch(AchievementId.CleanTown, overwrite, "청소왕", "주운 쓰레기 50개를 쓰레기통에 버리기", "칭호 「마을 청소부」 + 3,000G", 3000, "마을 청소부"),
                 MakeAch(AchievementId.DebtFree, overwrite, "빚 청산", "아버지가 남긴 빚을 모두 갚기", "15,000G", 15000, ""),
                 MakeAch(AchievementId.GrandSlam, overwrite, "그랑프리 제패", "단거리·장거리 대상경주(G1)를 모두 우승", "칭호 「명예 목장주」 + 20,000G", 20000, "명예 목장주"),
+                MakeAch(AchievementId.Pickpocket, overwrite, "소매치기 장인", "소매치기 20번 성공", "행운 영구 +5 + 5,000G", 5000, ""),
+                MakeAch(AchievementId.Lockpicker, overwrite, "열쇠 없는 사람", "문따기 15번 성공", "8,000G", 8000, ""),
+                MakeAch(AchievementId.DoubleHeist, overwrite, "완전 범죄", "한 번도 실패하지 않고 은행과 마권 도박장을 모두 털기", "칭호 「밤의 그림자」 + 30,000G", 30000, "밤의 그림자"),
+                MakeAch(AchievementId.JailBreak, overwrite, "쇼생크", "들키지 않고 감옥 탈출", "칭호 「탈옥수」 + 10,000G", 10000, "탈옥수"),
+                MakeAch(AchievementId.Angler, overwrite, "강태공", "물고기 30마리 낚기", "6,000G", 6000, ""),
+                MakeAch(AchievementId.WildTamer, overwrite, "야생마 조련사", "남쪽 초원의 야생마 길들이기", "8,000G", 8000, ""),
+                MakeAch(AchievementId.Jackpot, overwrite, "잭팟", "슬롯머신에서 판돈 20배 이상 당첨 또는 잭팟", "칭호 「잭팟 사나이」 + 3,000G", 3000, "잭팟 사나이"),
+                MakeAch(AchievementId.HiddenPeople, overwrite, "숨은 사람들", "도박 고수 · 전설의 괴도를 만나고 도둑까지 잡기", "행운 영구 +10 + 10,000G", 10000, ""),
+                MakeAch(AchievementId.UnderKing, overwrite, "지하의 왕", "지하 도박장에서 누적 100,000G 따기", "칭호 「지하의 왕」", 0, "지하의 왕"),
+                MakeAch(AchievementId.UnderLoser, overwrite, "탈탈 털림", "지하 도박장에서 누적 100,000G 잃기", "위로금 5,000G + 행운 영구 +5", 5000, "호구"),
             };
 
             var db = GetOrCreate<GameDatabaseSO>(HorseRanchPaths.Data + "/GameDatabase.asset", out created);

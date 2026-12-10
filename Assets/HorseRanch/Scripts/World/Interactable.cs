@@ -38,8 +38,14 @@ namespace HorseRanch
         Thief,       // 마을의 수상한 사람 (도둑)
         BlackDesk,   // 화가 집 책상 (밀면 암시장 계단)
         BlackShop,   // 암시장 가게 (param 0 불법약, 1 혈청)
-        Gamble,      // 지하 도박 (param 0 주사위 홀짝, 1 하이로우, 2 룰렛)
+        Gamble,      // 지하 도박 (param 0 주사위 홀짝, 1 하이로우, 2 룰렛, 3 블랙잭, 4 야바위, 5 달팽이 경주, 6 복권 긁기)
         MasterThief, // 전설의 괴도 (비밀 기술)
+        TavernPatron,// 주점 손님: 공짜 경주 힌트 (param = 손님 번호)
+        TavernBar,   // 주점 주인: 메뉴를 사면 강한 경주 힌트
+        JailGate,    // 마을 서쪽 끝 감옥 정문 (밖에선 못 들어감)
+        JailBars,    // 감방 창살 · 간수: 보석금 · 작업 · 탈옥
+        JailBed,     // 감방 침대: 자고 다음 날
+        TavernTable, // 주점 테이블: 메뉴를 시키면 손님들이 경주 힌트
     }
 
     /// <summary>

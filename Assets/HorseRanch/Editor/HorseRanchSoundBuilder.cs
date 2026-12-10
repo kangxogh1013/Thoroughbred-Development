@@ -10,7 +10,7 @@ namespace HorseRanch.EditorTools
     /// 8비트(칩튠) 배경음악·효과음을 코드로 합성해 WAV로 저장한다 (외부 음원 불필요, 저작권 걱정 없음).
     /// 22,050Hz 16bit 모노. BGM은 마디 단위로 끝과 처음이 이어지게 만들어 AudioSource.loop로 반복한다.
     /// </summary>
-    public static class HorseRanchSoundBuilder
+    public static partial class HorseRanchSoundBuilder
     {
         public const string Folder = HorseRanchPaths.Root + "/Audio";
         const int Rate = 22050;
@@ -56,6 +56,7 @@ namespace HorseRanch.EditorTools
             Write("sfx_neigh", Neigh());
             Write("sfx_snort", Snort());
             Write("sfx_warning", Warning());
+            BuildExtra();   // 낚시 · 도박 · 감옥 효과음과 감옥 배경음 (HorseRanchSoundBuilder.Extra.cs)
             AssetDatabase.Refresh();
             Debug.Log("[HorseRanch] 사운드 생성 완료: " + Folder);
             return Load();
@@ -75,6 +76,7 @@ namespace HorseRanch.EditorTools
                 cheer = L("sfx_cheer"), boo = L("sfx_boo"), shout = L("sfx_shout"), neigh = L("sfx_neigh"), snort = L("sfx_snort"), warning = L("sfx_warning"),
                 cheer2 = L("sfx_cheer2"), cheer3 = L("sfx_cheer3"), boo2 = L("sfx_boo2"), shout2 = L("sfx_shout2"), shout3 = L("sfx_shout3"), shout4 = L("sfx_shout4"),
                 step = L("sfx_step"), hoof = L("sfx_hoof"), windowOpen = L("sfx_window_open"), windowClose = L("sfx_window_close"), bell = L("sfx_bell"),
+                extra = LoadExtra(L), bgmJail = L("bgm_jail"),
             };
         }
 
@@ -926,5 +928,8 @@ namespace HorseRanch.EditorTools
         public AudioClip cheer, boo, shout, neigh, snort, warning;
         public AudioClip cheer2, cheer3, boo2, shout2, shout3, shout4;
         public AudioClip step, hoof, windowOpen, windowClose, bell;
+        [UnityEngine.Tooltip("SfxId 18번부터 순서대로 (던지기, 첨벙, 릴, 카드, 컵, 주사위, 룰렛, 사이렌, 호루라기, 개, 철문, 긁기)")]
+        public AudioClip[] extra;
+        public AudioClip bgmJail;
     }
 }

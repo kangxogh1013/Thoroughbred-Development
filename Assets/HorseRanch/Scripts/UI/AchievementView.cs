@@ -35,6 +35,12 @@ namespace HorseRanch
                 else if (a.id == AchievementId.HorseCollector) progress = " · " + Game.SpecialistCount + "/6 " + SpecialistList();
                 else if (a.id == AchievementId.TreasureHunter) progress = " · " + Game.SecretsFound + "/" + RanchConst.SecretCount;
                 else if (a.id == AchievementId.CleanTown) progress = " · " + System.Math.Min(s.trashDisposed, Data.balance.cleanTownGoal) + "/" + Data.balance.cleanTownGoal;
+                else if (a.id == AchievementId.Pickpocket) progress = " · " + System.Math.Min(s.pickCount, 20) + "/20";
+                else if (a.id == AchievementId.Lockpicker) progress = " · " + System.Math.Min(s.lockCount, 15) + "/15";
+                else if (a.id == AchievementId.Angler) progress = " · " + System.Math.Min(s.fishCaught, 30) + "/30";
+                else if (a.id == AchievementId.UnderKing) progress = " · " + (System.Math.Min(s.blackWon, 100000) / 1000) + "k/100k";
+                else if (a.id == AchievementId.UnderLoser) progress = " · " + (System.Math.Min(s.blackLost, 100000) / 1000) + "k/100k";
+                else if (a.id == AchievementId.HiddenPeople) progress = " · " + (((s.metHidden & 1) != 0 ? 1 : 0) + ((s.metHidden & 2) != 0 ? 1 : 0) + ((s.metHidden & 4) != 0 ? 1 : 0)) + "/3";
                 else if (a.id == AchievementId.GrandSlam) progress = " · " + "단거리 " + (s.grandPrixWon[0] ? "O" : "X") + " 장거리 " + (s.grandPrixWon[1] ? "O" : "X");
 
                 var c = cards[i];

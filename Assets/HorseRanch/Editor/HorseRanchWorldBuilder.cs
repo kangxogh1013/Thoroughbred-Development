@@ -27,6 +27,11 @@ namespace HorseRanch.EditorTools
         public PlayerMount mount;
         public NightLighting lighting;
         public SpeechBubble[] extraBubbles;
+        // 단속 · 감옥
+        public RaidSquad raid;
+        public HiddenDoorSpot hiddenDoor;
+        public GuardWatcher[] jailGuards;
+        public Vector2Int jailCell, jailCellDoor, jailExit;
     }
 
     /// <summary>
@@ -40,7 +45,8 @@ namespace HorseRanch.EditorTools
             ShopO = new Vector2Int(500, 0), HomeO = new Vector2Int(600, 0), BarnO = new Vector2Int(700, 0),
             HouseAO = new Vector2Int(800, 0), HouseBO = new Vector2Int(900, 0), HouseCO = new Vector2Int(1000, 0), HouseDO = new Vector2Int(1100, 0),
             MarketO = new Vector2Int(1200, 0), BankO = new Vector2Int(1300, 0), ForestO = new Vector2Int(1400, 0),
-            MeadowO = new Vector2Int(1500, 0), BlackO = new Vector2Int(1600, 0);
+            MeadowO = new Vector2Int(1500, 0), BlackO = new Vector2Int(1600, 0), TavernO = new Vector2Int(1720, 0), CabinO = new Vector2Int(1820, 0),
+            MazeO = new Vector2Int(1900, 0), JailO = new Vector2Int(2000, 0);
         // 작은 실내도 카메라 화면(가로 약 28칸)보다 훨씬 멀리 떨어뜨려 옆 구역이 비쳐 보이지 않게 한다
 
         static WorldMap map;
@@ -113,9 +119,13 @@ namespace HorseRanch.EditorTools
             BuildResidences();
             BuildMarket();
             BuildBank();
+            BuildTavern();
+            BuildCabin();
+            BuildMaze();
+            BuildJail(result);
             result.thunder = BuildForest();
             result.wild = BuildMeadow();
-            result.blackEntry = BuildBlackMarket();
+            result.blackEntry = BuildBlackMarket(result);
             result.hatch = blackHatch;
             result.bubble = MakeBubble();
             result.extraBubbles = new SpeechBubble[8];
@@ -183,12 +193,19 @@ namespace HorseRanch.EditorTools
             // 길: 동서 대로 + 남북 대로 + 건물 입구 골목
             Fill(a, 2, 30, 93, 31, 'r');
             Fill(a, 46, 2, 47, 63, 'r');
-            foreach (int x in new[] { 8, 21, 30, 62, 79 }) Fill(a, x, 32, x, 39, 'r');
-            Fill(a, 30, 40, 30, 43, 'r'); Fill(a, 89, 32, 89, 47, 'r');
+            foreach (int x in new[] { 8, 21, 62, 80 }) Fill(a, x, 32, x, 39, 'r');
+            Fill(a, 89, 32, 89, 51, 'r'); Fill(a, 89, 51, 90, 51, 'r');
             Fill(a, 14, 20, 14, 29, 'r'); Fill(a, 5, 20, 14, 20, 'r');   // 마구간 앞
             Fill(a, 33, 19, 33, 29, 'r');                                  // 훈련장 입구
             Fill(a, 58, 17, 58, 29, 'r');                                  // 교배소
-            Fill(a, 40, 25, 53, 36, 'p');                                  // 광장
+            // 광장: 분수를 가운데 둔 둥근 돌바닥 + 가장자리 꽃 띠
+            for (int x = 38; x <= 55; x++)
+                for (int y = 22; y <= 39; y++)
+                {
+                    float dx = x + 0.5f - 47f, dy = y + 0.5f - 31f, d = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (d <= 6.6f) a.tiles[x, y] = 'p';
+                    else if (d <= 7.6f && a.tiles[x, y] != 'r') a.tiles[x, y] = 'k';
+                }
             Fill(a, 6, 33, 7, 37, 'k'); Fill(a, 9, 33, 10, 37, 'k');      // 집 앞 꽃밭
 
             // 테두리 숲
@@ -200,6 +217,7 @@ namespace HorseRanch.EditorTools
                     a.block[x, y] = true;
                     if ((x == 46 || x == 47) && y >= a.h - 2) continue;   // 북쪽 큰길 끝: 숲으로 이어지는 덤불 길
                     if ((x == 46 || x == 47) && y < 2) { a.block[x, y] = false; continue; }   // 남쪽 큰길 끝: 야생마 초원 가는 길
+                    if (x < 2 && (y == 30 || y == 31)) { a.block[x, y] = false; continue; }  // 서쪽 큰길 끝: 감옥 정문
                     if (x >= a.w - 2 && y >= 25 && y <= 36) continue;     // 동쪽 큰길 끝: 강 (물로 막힘)
                     bool inner = x == 1 || y == 1 || x == a.w - 2 || y == a.h - 2;
                     if (inner || (x + y) % 2 == 0) Prop(a, "Tree", props["tree"], x + 0.5f, y, false);
@@ -207,18 +225,19 @@ namespace HorseRanch.EditorTools
             int[,] trees =
             {
                 { 14, 50 }, { 16, 56 }, { 24, 54 }, { 50, 52 }, { 52, 58 }, { 70, 54 }, { 76, 58 }, { 84, 56 }, { 60, 58 }, { 10, 58 },
-                { 4, 48 }, { 26, 60 }, { 36, 48 }, { 24, 8 }, { 24, 14 }, { 44, 10 }, { 44, 20 }, { 50, 6 }, { 64, 22 }, { 64, 6 },
-                { 4, 26 }, { 18, 24 }, { 38, 22 }, { 54, 22 }, { 92, 36 }, { 70, 36 }, { 15, 48 },
+                { 4, 48 }, { 26, 60 }, { 36, 48 }, { 24, 8 }, { 24, 14 }, { 44, 10 }, { 44, 20 }, { 50, 6 }, { 61, 24 }, { 64, 6 },
+                { 4, 26 }, { 18, 24 }, { 37, 21 }, { 56, 21 }, { 92, 36 }, { 70, 36 }, { 15, 48 },
             };
             for (int i = 0; i < trees.GetLength(0); i++) Prop(a, "Tree", props["tree"], trees[i, 0] + 0.5f, trees[i, 1], true);
 
             // ===== 북쪽 건물 =====
             var homeDoor = BuildingAt(a, "bld_home", "집", 6, 40, 6, 5, 2, C(196, 74, 60), C(236, 220, 190), C(120, 80, 50));
             var shopDoor = BuildingAt(a, "bld_shop", "상점 · 마시장", 18, 40, 7, 5, 3, C(70, 140, 90), C(230, 214, 180), C(110, 76, 48));
-            var houseA = BuildingAt(a, "bld_houseA", "주민 집", 28, 44, 6, 5, 2, C(200, 150, 60), C(236, 226, 206), C(120, 90, 60));
+            var houseA = BuildingAt(a, "bld_houseA", "주민 집", 26, 52, 6, 5, 2, C(200, 150, 60), C(236, 226, 206), C(120, 90, 60));
             var hallDoor = BuildingAt(a, "bld_hall", "마권 도박장", 56, 40, 13, 8, 6, C(120, 70, 140), C(206, 196, 214), C(190, 150, 60));
-            var stadiumDoor = BuildingAt(a, "bld_stadium", "경기장", 74, 40, 11, 7, 5, C(60, 100, 170), C(222, 222, 214), C(90, 90, 100));
-            var houseB = BuildingAt(a, "bld_houseB", "주민 집", 87, 48, 6, 5, 2, C(90, 120, 170), C(236, 232, 220), C(90, 90, 110));
+            // 경기장은 마을에서 가장 큰 건물 (도박장보다 큼)
+            var stadiumDoor = BuildingAt(a, "bld_stadium", "경기장", 70, 40, 19, 11, 10, C(60, 100, 170), C(222, 222, 214), C(90, 90, 100));
+            var houseB = BuildingAt(a, "bld_houseB", "주민 집", 88, 52, 6, 5, 2, C(90, 120, 170), C(236, 232, 220), C(90, 90, 110));
             Door(a, "Door_Home", homeDoor, HomeO + new Vector2Int(8, 1), Vector2Int.up);
             Door(a, "Door_Shop", shopDoor, ShopO + new Vector2Int(9, 1), Vector2Int.up);
             Door(a, "Door_Hall", hallDoor, HallO + new Vector2Int(18, 1), Vector2Int.up);
@@ -230,12 +249,12 @@ namespace HorseRanch.EditorTools
             Door(a, "Door_HouseB", houseB, HouseBO + new Vector2Int(7, 1), Vector2Int.up);
             Door(a, "Door_HouseC", houseC, HouseCO + new Vector2Int(7, 1), Vector2Int.up);
             Door(a, "Door_HouseD", houseD, HouseDO + new Vector2Int(7, 1), Vector2Int.up);
-            Fill(a, 8, 49, 45, 49, 'r'); Fill(a, 8, 50, 8, 51, 'r');      // 북쪽 골목
+            Fill(a, 8, 49, 45, 49, 'r'); Fill(a, 8, 50, 8, 51, 'r'); Fill(a, 28, 50, 28, 51, 'r');      // 북쪽 골목
             Fill(a, 48, 49, 66, 49, 'r');
             // 시장 (광장 북쪽)
-            var marketDoor = BuildingAt(a, "bld_market", "시장", 36, 40, 9, 6, 6, C(220, 140, 50), C(244, 232, 206), C(140, 90, 50));
+            var marketDoor = BuildingAt(a, "bld_market", "시장", 25, 40, 9, 6, 6, C(220, 140, 50), C(244, 232, 206), C(140, 90, 50));
             Door(a, "Door_Market", marketDoor, MarketO + new Vector2Int(11, 1), Vector2Int.up);
-            Fill(a, 42, 37, 42, 39, 'r');
+            Fill(a, 31, 32, 31, 39, 'r');
 
             // 연못 (북쪽)
             Fill(a, 33, 51, 45, 59, 'k');
@@ -273,29 +292,31 @@ namespace HorseRanch.EditorTools
             BenchAt(a, 68, 8); BenchAt(a, 78, 16); BenchAt(a, 72, 18);
             LampAt(a, 80.5f, 12); LampAt(a, 66.5f, 14);
 
-            // 숨은 공터: 나무 울타리로 막혀 있고, 나무 하나가 통과되는 비밀 길
-            for (int y = 2; y <= 12; y++) { a.block[84, y] = true; Prop(a, "Tree", props["tree"], 84.5f, y, false); }
-            for (int x = 85; x <= 93; x++) { a.block[x, 12] = true; Prop(a, "Tree", props["tree"], x + 0.5f, 12, false); }
-            a.block[84, 7] = false;                       // 비밀 통로 (나무처럼 보이지만 지나갈 수 있음)
-            Fill(a, 86, 4, 92, 9, 'k');
-            Npc(a, "GambleMaster", Looks.Master, 90, 7, Vector2Int.left, null, InteractKind.GambleMaster, "도박 고수 아저씨");
-            BenchAt(a, 91, 5);
+            // 숨은 오두막 숲: 밖에선 빽빽한 숲으로만 보이고, 나무 하나가 통과되는 비밀 길 (들어가야 오두막이 보임)
+            for (int x = 84; x <= 93; x++)
+                for (int y = 2; y <= 12; y++)
+                {
+                    if (x != 84 && y != 12 && (x + y) % 2 != 0) { a.block[x, y] = true; continue; }
+                    a.block[x, y] = true;
+                    Prop(a, "Tree", props["tree"], x + 0.5f, y, false);
+                }
+            Door(a, "Door_Cabin", G(a, 84, 7), CabinO + new Vector2Int(9, 1), Vector2Int.up);   // 비밀 통로 (나무처럼 보이지만 지나갈 수 있음)
 
-            // ===== 광장 =====
-            Prop(a, "Fountain", props["fountain"], 46f, 33f, false, 2, 2);
-            BlockRect(a, 46, 33, 47, 34);
-            Interact(a, "Fountain", InteractKind.Fountain, "광장 분수", null, Cells(a, 46, 33, 47, 34), false, Vector2Int.zero, Vector2Int.zero);
-            var board = Prop(a, "Bulletin", props["board"], 42.5f, 35, true);
-            Interact(a, "Bulletin", InteractKind.Bulletin, "마을 게시판", null, new[] { G(a, 42, 35) }, false, Vector2Int.zero, Vector2Int.zero);
-            Sign(a.root, "게시판", new Vector3(42.5f, 36.75f, 0f), 1.6f, board.sortingOrder + 2, 4.2f);
+            // ===== 광장 (둥근 광장: 가운데 분수, 사방으로 길) =====
+            Prop(a, "Fountain", props["fountain"], 46f, 30f, false, 2, 2);
+            BlockRect(a, 46, 30, 47, 31);
+            Interact(a, "Fountain", InteractKind.Fountain, "광장 분수", null, Cells(a, 46, 30, 47, 31), false, Vector2Int.zero, Vector2Int.zero);
+            var board = Prop(a, "Bulletin", props["board"], 43.5f, 34, true);
+            Interact(a, "Bulletin", InteractKind.Bulletin, "마을 게시판", null, new[] { G(a, 43, 34) }, false, Vector2Int.zero, Vector2Int.zero);
+            Sign(a.root, "게시판", new Vector3(43.5f, 35.75f, 0f), 1.6f, board.sortingOrder + 2, 4.2f);
             // 주민 의뢰 게시판 (마을 생활 2)
-            var reqBoard = Prop(a, "RequestBoard", props["board"], 50.5f, 35, true);
-            Interact(a, "RequestBoard", InteractKind.RequestBoard, "의뢰 게시판", null, new[] { G(a, 50, 35) }, false, Vector2Int.zero, Vector2Int.zero);
-            Sign(a.root, "의뢰", new Vector3(50.5f, 36.75f, 0f), 1.4f, reqBoard.sortingOrder + 2, 4.2f);
-            Label(a, "의뢰", 50, 37);
-            foreach (var p in new[] { new Vector2Int(40, 25), new Vector2Int(53, 25), new Vector2Int(40, 36), new Vector2Int(53, 36) })
+            var reqBoard = Prop(a, "RequestBoard", props["board"], 50.5f, 34, true);
+            Interact(a, "RequestBoard", InteractKind.RequestBoard, "의뢰 게시판", null, new[] { G(a, 50, 34) }, false, Vector2Int.zero, Vector2Int.zero);
+            Sign(a.root, "의뢰", new Vector3(50.5f, 35.75f, 0f), 1.4f, reqBoard.sortingOrder + 2, 4.2f);
+            Label(a, "의뢰", 50, 36);
+            foreach (var p in new[] { new Vector2Int(42, 26), new Vector2Int(51, 26), new Vector2Int(41, 31), new Vector2Int(52, 31) })
                 LampAt(a, p.x + 0.5f, p.y);
-            BenchAt(a, 43, 26); BenchAt(a, 50, 26);
+            BenchAt(a, 44, 26); BenchAt(a, 49, 26);
 
             // ===== 추모 언덕 (북서쪽): 아버지의 묘. 엔딩 때 트로피가 놓인다 =====
             Fill(a, 21, 50, 21, 57, 'r');
@@ -314,10 +335,17 @@ namespace HorseRanch.EditorTools
             Sign(a.root, "추모 언덕", new Vector3(21.5f, 63.2f, 0f), 2.4f, YSort.Order(62f) + 5, 4.2f);
             BenchAt(a, 18, 59);
 
-            // ===== 은행 (광장 북쪽, 시장과 도박장 사이): 아버지의 빚 =====
-            var bankDoor = BuildingAt(a, "bld_bank", "은행", 48, 40, 7, 5, 3, C(70, 80, 110), C(226, 222, 210), C(200, 170, 80));
+            // ===== 은행 (광장 북서쪽, 시장과 북쪽 큰길 사이): 아버지의 빚. 큰길(x46~47)을 막지 않게 서쪽에 둠 =====
+            // 은행: 시장 · 주민 집보다 크고 도박장보다는 작게
+            var bankDoor = BuildingAt(a, "bld_bank", "은행", 35, 40, 10, 7, 5, C(70, 80, 110), C(226, 222, 210), C(200, 170, 80));
             Door(a, "Door_Bank", bankDoor, BankO + new Vector2Int(8, 1), Vector2Int.up);
-            Fill(a, 51, 37, 51, 39, 'r');
+            Fill(a, 40, 32, 40, 39, 'r');
+
+            // ===== 주점 (대로 남쪽, 동쪽 공원 위): 손님들이 경주 소문을 흘림 =====
+            var tavernDoor = BuildingAt(a, "bld_tavern", "주점", 66, 23, 10, 6, 4, C(150, 80, 40), C(196, 150, 100), C(90, 56, 30));
+            Door(a, "Door_Tavern", tavernDoor, TavernO + new Vector2Int(11, 1), Vector2Int.up);
+            Fill(a, 64, 22, 64, 29, 'r'); Fill(a, 64, 22, 70, 22, 'r');
+            LampAt(a, 65.5f, 24);
 
             // ===== 북쪽 큰길 끝 가시덤불: 길이 숲으로 이어지다 덤불에 막힘. 그랑프리 우승 후 깊은 숲(천둥)으로 =====
             Fill(a, 46, 64, 47, 65, 'r');
@@ -360,8 +388,8 @@ namespace HorseRanch.EditorTools
 
             Label(a, "집", 9, 46); Label(a, "상점", 21.5f, 46); Label(a, "도박장", 62.5f, 49); Label(a, "경기장", 79.5f, 48);
             Label(a, "목장", 13, 11); Label(a, "마구간", 9.5f, 27); Label(a, "훈련장", 33.5f, 11); Label(a, "교배소", 58.5f, 13);
-            Label(a, "광장", 46.5f, 30); Label(a, "공원", 73, 20); Label(a, "연못", 39, 55); Label(a, "시장", 40.5f, 47);
-            Label(a, "추모 언덕", 21, 60); Label(a, "은행", 51.5f, 46);
+            Label(a, "광장", 46.5f, 30); Label(a, "공원", 73, 20); Label(a, "연못", 39, 55); Label(a, "시장", 29.5f, 47);
+            Label(a, "추모 언덕", 21, 60); Label(a, "은행", 40f, 48);
 
             BuildRoadEnds(a);
             // 수상한 사람: 도둑 (날마다 나올 수도 있고 안 나올 수도), 후드 쓴 소문꾼 (암시장 · 괴도 떡밥)
@@ -506,7 +534,7 @@ namespace HorseRanch.EditorTools
             Npc(a, "Vendor", Looks.Vendor, 40, 6, Vector2Int.down, null, InteractKind.Talk, "간식 장수",
                 "핫도그 팔아요… 는 농담이고, 오늘 바람이 좋네요.", "경주 보기 전엔 꼭 마권부터! 발주하면 마감이에요.");
 
-            Door(a, "Exit", G(a, 50, 0), TownO + new Vector2Int(79, 39), Vector2Int.down);
+            Door(a, "Exit", G(a, 50, 0), TownO + new Vector2Int(80, 39), Vector2Int.down);
             Door(a, "ToHall", G(a, 0, 6), HallO + new Vector2Int(34, 9), Vector2Int.left);
             Sign(a.root, "< 도박장", new Vector3(a.o.x + 1.6f, 7.4f, 0f), 2f, 200, 4.2f);
             Label(a, "트랙", 50, 15); Label(a, "진행요원", 50, 5); Label(a, "출전 접수", 11, 5); Label(a, "출발", 5, 20); Label(a, "결승", 94, 20); Label(a, "도박장 통로", 2, 6);
@@ -608,9 +636,9 @@ namespace HorseRanch.EditorTools
         // =====================================================================
         static void BuildResidences()
         {
-            BuildResidence(HouseAO, "넝마주이 할아버지 집", TownO + new Vector2Int(30, 43), Looks.Ragpicker, "넝마주이 할아버지", (int)SecretId.Notebook,
+            BuildResidence(HouseAO, "넝마주이 할아버지 집", TownO + new Vector2Int(28, 51), Looks.Ragpicker, "넝마주이 할아버지", (int)SecretId.Notebook,
                 "젊은이, 남의 집 책장은 함부로 뒤지는 게 아니야… 흠흠.", "버려진 것들 속에 보물이 있는 법이지.", "요즘 쓰레기통도 경쟁이 치열해. 손이 빨라야 해.");
-            BuildResidence(HouseBO, "은퇴한 기수의 집", TownO + new Vector2Int(89, 47), Looks.Jockey, "은퇴한 기수",
+            BuildResidence(HouseBO, "은퇴한 기수의 집", TownO + new Vector2Int(90, 51), Looks.Jockey, "은퇴한 기수",
                 -1, "현역 땐 장거리 전문이었지. 체력 없으면 마지막 코너에서 다 퍼져.", "근성 높은 말은 몸싸움에서 안 밀려.", "출발 게이트에서 반응속도 좋은 말이 한 발 먼저 나가지.");
             BuildResidence(HouseCO, "낚시꾼의 집", TownO + new Vector2Int(8, 51), Looks.Fisher, "낚시꾼",
                 -1, "북쪽 연못엔 물고기 말고 다른 것도 있어. 오른쪽 아래 구석에서 뭔가 반짝이는 걸 봤거든.", "동쪽 공원 연못은 그냥 개구리 천국이야.", "오늘은 입질이 없네…");
@@ -636,61 +664,235 @@ namespace HorseRanch.EditorTools
         }
 
         /// <summary>
-        /// 암시장 (44 x 28, 지하): 서쪽 골목 시장(약장수 · 혈청 상인 · 장물 손님), 동쪽 지하 도박장(주사위 홀짝 · 하이로우 · 룰렛),
+        /// 암시장 (44 x 28, 지하): 서쪽 골목 시장(약장수 · 혈청 상인 · 장물 손님), 동쪽 지하 도박장(주사위 홀짝 · 하이로우 · 룰렛 · 블랙잭 · 야바위 · 달팽이 경주 · 복권),
         /// 왼쪽 위 천막 뒤 숨은 방엔 전설의 괴도. 아래 계단으로 화가의 집에 돌아감. 밤에도 문을 닫지 않는다.
         /// </summary>
-        static Vector2Int BuildBlackMarket()
+        // =====================================================================
+        // 암시장 (64 × 34)
+        // 서쪽: 가운데 큰길 양옆으로 가게 6곳 (가게마다 물건 2개)
+        // 동쪽: 지하 도박장 4구역 (주사위 · 카드 / 룰렛 · 블랙잭 / 야바위 · 복권 / 달팽이 경주), 구역마다 손님들이 몰려 있음
+        // 야바위 구역 뒷벽에 숨겨진 문 (지하 도박에서 크게 따거나 잃으면 보임) → 비밀 통로 미로 → 전설의 괴도
+        // =====================================================================
+        static Vector2Int BuildBlackMarket(WorldBuildResult result)
         {
-            var a = NewArea("암시장", BlackO, 44, 28, 'm');
+            var a = NewArea("암시장", BlackO, 64, 34, 'm');
             Walls(a);
-            Opening(a, 6, 0);
-            Fill(a, 23, 1, 42, 25, 'c');                     // 도박장 쪽 붉은 카펫
-            Fill(a, 1, 22, 21, 22, 'T'); BlockRect(a, 1, 22, 21, 22);   // 숨은 방 칸막이
-            a.block[9, 22] = false; Fill(a, 9, 22, 9, 22, 'm');        // 칸막이 틈 (천막으로 가림)
-            Fill(a, 22, 1, 22, 25, 'T'); BlockRect(a, 22, 1, 22, 25);  // 시장 | 도박장 벽
-            for (int y = 8; y <= 12; y++) { a.block[22, y] = false; a.tiles[22, y] = 'c'; }   // 통로
+            Opening(a, 13, 0);
+            var crowd = new List<GameObject>();
+            System.Func<NpcController, NpcController> keep = n => { crowd.Add(n.gameObject); return n; };
 
-            // --- 시장 골목 ---
-            var drugStall = Stall("prop_stall_drug", 6, C(70, 40, 90), new[] { C(120, 220, 120), C(220, 80, 200), C(240, 240, 120) });
-            var serumStall = Stall("prop_stall_serum", 6, C(40, 70, 90), new[] { C(240, 60, 60), C(80, 160, 240), C(240, 200, 60) });
-            PlaceSprite(a.root, "Stall_Drug", drugStall, new Vector3(a.o.x + 2f, 16f, 0f), 16f);
-            PlaceSprite(a.root, "Stall_Serum", serumStall, new Vector3(a.o.x + 12f, 16f, 0f), 16f);
-            BlockRect(a, 2, 16, 7, 18); BlockRect(a, 12, 16, 17, 18);
-            var dealer = Npc(a, "Dealer", Looks.Tipster, 4, 17, Vector2Int.down, null, InteractKind.BlackShop, "약장수", "효과 하나는 확실하지.");
-            var serum = Npc(a, "Serum", Looks.Rival, 14, 17, Vector2Int.down, null, InteractKind.BlackShop, "혈청 상인", "평생 가는 힘을 원하나?");
-            dealer.GetComponent<Interactable>().EditorSetParam(0);
-            serum.GetComponent<Interactable>().EditorSetParam(1);
-            Interact(a, "DrugCounter", InteractKind.BlackShop, "불법약 노점", null, Cells(a, 2, 16, 7, 16), false, Vector2Int.zero, Vector2Int.zero).EditorSetParam(0);
-            Interact(a, "SerumCounter", InteractKind.BlackShop, "혈청 노점", null, Cells(a, 12, 16, 17, 16), false, Vector2Int.zero, Vector2Int.zero).EditorSetParam(1);
-            string[] patrons = { "쉿, 목소리 낮춰.", "여기 온 건 비밀이야.", "지상에선 못 구하는 물건이 다 있지." };
-            for (int i = 0; i < 6; i++) Npc(a, "Patron", Looks.Town(40 + i), 3 + i * 3, 4 + (i % 3) * 3, Vector2Int.up, new RectInt(BlackO.x + 2, 2, 18, 11), InteractKind.Talk, "암시장 손님", patrons);
-
-            // --- 지하 도박장: 테이블 3개 + 딜러 ---
-            string[] games = { "주사위 홀짝", "하이로우", "룰렛" };
-            for (int i = 0; i < 3; i++)
+            // --- 시장 거리: 가운데 길 + 양옆 가게 ---
+            Fill(a, 11, 1, 16, a.h - 3, 'r');
+            Color32[] stripes = { C(70, 40, 90), C(90, 40, 40), C(40, 90, 70), C(40, 70, 90), C(90, 80, 30), C(30, 30, 40) };
+            int[] sx = { 3, 19 }; int[] sy = { 24, 16, 8 };
+            for (int k = 0; k < RanchGame.BlackStallCount; k++)
             {
-                int tx = 25 + i * 6;
-                Prop(a, "GambleTable", props["table"], tx, 15, false, 2, 1);
-                BlockRect(a, tx, 15, tx + 1, 15);
-                Interact(a, "Gamble_" + i, InteractKind.Gamble, games[i] + " 테이블", null, Cells(a, tx, 15, tx + 1, 15), false, Vector2Int.zero, Vector2Int.zero).EditorSetParam(i);
-                Npc(a, "Croupier" + i, Looks.Dealer, tx, 16, Vector2Int.down, null, InteractKind.Talk, games[i] + " 딜러", "자리에 앉아. 테이블에서 E.");
-                Label(a, games[i], tx + 1, 18);
+                int x = sx[k % 2], y = sy[k / 2];
+                var art = Stall("prop_black_stall_" + k, 6, stripes[k], new[] { C(120, 220, 120), C(220, 80, 200), C(240, 240, 120), C(240, 60, 60), C(80, 160, 240) });
+                PlaceSprite(a.root, "Stall_" + k, art, new Vector3(a.o.x + x, y, 0f), y);
+                BlockRect(a, x, y, x + 5, y + 2);
+                var vendor = keep(Npc(a, "BlackVendor" + k, k % 2 == 0 ? Looks.Tipster : Looks.Rival, x + 2, y + 1, Vector2Int.down, null, InteractKind.BlackShop, RanchGame.BlackStallNames[k], "물건 볼 텐가?"));
+                vendor.GetComponent<Interactable>().EditorSetParam(k);
+                Interact(a, "StallCounter" + k, InteractKind.BlackShop, RanchGame.BlackStallNames[k], null, Cells(a, x, y, x + 5, y), false, Vector2Int.zero, Vector2Int.zero).EditorSetParam(k);
+                Label(a, RanchGame.BlackStallNames[k], x + 3, y + 3.6f);
+                a.lights.Add(new Vector3(x + 3f, y + 1f, 4f));
             }
-            for (int i = 0; i < 4; i++) Npc(a, "Gambler", Looks.Town(46 + i), 25 + i * 4, 5 + (i % 2) * 3, Vector2Int.up, new RectInt(BlackO.x + 24, 2, 17, 10), InteractKind.Talk, "도박꾼", "오늘은 짝이 잘 나와.", "판돈 올려!");
+            string[] patrons = { "쉿, 목소리 낮춰.", "여기 온 건 비밀이야.", "지상에선 못 구하는 물건이 다 있지.", "혈청 맞은 말이 쓰러지는 걸 봤어…", "경비대가 냄새 맡으면 끝장이야. 이틀 넘게 있지 마." };
+            for (int i = 0; i < 6; i++) keep(Npc(a, "Patron", Looks.Town(40 + i), 11 + (i % 3) * 2, 4 + i * 4, Vector2Int.up, new RectInt(BlackO.x + 11, 2, 6, a.h - 5), InteractKind.Talk, "암시장 손님", patrons));
 
-            // --- 숨은 방: 전설의 괴도 ---
-            Fill(a, 1, 23, 21, 26, 'u');
-            Npc(a, "MasterThief", Looks.Master, 4, 25, Vector2Int.down, null, InteractKind.MasterThief, "전설의 괴도", "…");
-            ShelfAt(a, 16, 25, -1, BookLines);
-            Label(a, "숨은 방", 9, 24);
+            // --- 시장 | 도박장 벽 (가운데 통로로 이어짐) ---
+            Fill(a, 27, 1, 28, a.h - 3, 'T'); BlockRect(a, 27, 1, 28, a.h - 3);
+            for (int y = 15; y <= 17; y++) for (int x = 27; x <= 28; x++) { a.block[x, y] = false; a.tiles[x, y] = 'p'; }
+            Fill(a, 17, 15, 26, 17, 'r');
 
-            // 불빛 (지하라 밤에도 등불)
-            a.lights.Add(new Vector3(5f, 15f, 5f)); a.lights.Add(new Vector3(15f, 15f, 5f));
-            a.lights.Add(new Vector3(32f, 14f, 9f)); a.lights.Add(new Vector3(6f, 3f, 4f)); a.lights.Add(new Vector3(4.5f, 24.5f, 3f));
-            Door(a, "Exit", G(a, 6, 0), HouseDO + new Vector2Int(4, 2), Vector2Int.right);
-            Label(a, "계단 (화가의 집)", 6, 1.5f); Label(a, "약장수", 4.5f, 19.5f); Label(a, "혈청 상인", 14.5f, 19.5f); Label(a, "지하 도박장", 32, 22);
+            // --- 지하 도박장 4구역: 구역 바닥 색을 다르게, 가운데 십자 통로 ---
+            Fill(a, 29, 1, 44, 14, 'c'); Fill(a, 47, 1, 62, 14, 'u');
+            Fill(a, 29, 18, 44, 31, 'u'); Fill(a, 47, 18, 62, 31, 'c');
+            Fill(a, 29, 15, 62, 17, 'p'); Fill(a, 45, 1, 46, 31, 'p');
+            // 구역 경계 밧줄 기둥 (통로 쪽에 입구 2칸씩)
+            int[] ropeY = { 14, 18 };
+            foreach (int ry in ropeY)
+                for (int x = 29; x <= 62; x++)
+                {
+                    if (x == 45 || x == 46 || x == 36 || x == 37 || x == 54 || x == 55) continue;
+                    if (x % 2 == 0) { Prop(a, "Rope", props["post"], x + 0.5f, ry, false); }
+                }
+            string[] croupierLines =
+            {
+                "통 안을 들여다볼 생각은 마.", "A부터 K까지, 감으로 맞혀 봐.", "구슬은 거짓말을 안 해.",
+                "21을 넘기면 끝이야. 욕심은 금물.", "손은 눈보다 빠르지. 따라올 수 있겠어?", "", "긁기 전엔 아무도 몰라. 왕관 3개면 팔자 핀다.",
+            };
+            string[] cheer = { "가자!", "한 번만 더!", "오늘 운 좋네, 당신.", "판돈 올려!", "와아아!", "또 졌어…" };
+            int[] tableGame = { 0, 1, 2, 3, 4, 6 };
+            int[] tableX = { 32, 39, 50, 57, 32, 39 };
+            int[] tableY = { 7, 7, 7, 7, 23, 23 };
+            for (int n = 0; n < tableGame.Length; n++)
+            {
+                int i = tableGame[n], tx = tableX[n], ty = tableY[n];
+                var art = HorseRanchWorldArt.CasinoTable("prop_casino_table_" + i, i == 6 ? 5 : i);
+                Prop(a, "GambleTable_" + i, art, tx, ty, false);
+                BlockRect(a, tx, ty, tx + 2, ty + 1);
+                Interact(a, "Gamble_" + i, InteractKind.Gamble, i == 6 ? "복권 판매대" : RanchGame.CasinoGames[i] + " 테이블", null, Cells(a, tx, ty, tx + 2, ty), false, Vector2Int.zero, Vector2Int.zero).EditorSetParam(i);
+                keep(Npc(a, "Croupier" + i, Looks.Dealer, tx + 1, ty + 2, Vector2Int.down, null, InteractKind.Talk, i == 6 ? "복권 판매원" : RanchGame.CasinoGames[i] + " 딜러", croupierLines[i], "앞에서 테이블을 보고 E."));
+                // 테이블을 둘러싼 손님들 (제자리에 서서 구경)
+                keep(Npc(a, "Crowd", Looks.Town(70 + n * 3), tx - 1, ty, Vector2Int.right, null, InteractKind.Talk, "구경꾼", cheer));
+                keep(Npc(a, "Crowd", Looks.Town(71 + n * 3), tx + 3, ty, Vector2Int.left, null, InteractKind.Talk, "구경꾼", cheer));
+                keep(Npc(a, "Crowd", Looks.Town(72 + n * 3), tx + 3, ty + 1, Vector2Int.left, null, InteractKind.Talk, "도박꾼", cheer));
+                Label(a, RanchGame.CasinoGames[i], tx + 1.5f, ty + 3.6f);
+                a.lights.Add(new Vector3(tx + 1.5f, ty + 1f, 4.5f));
+            }
+
+            // --- 달팽이 경주 구역 (14 x 6) ---
+            const int trackX = 48, trackY = 23, trackW = 14, trackH = 6;
+            PlaceSprite(a.root, "SnailTrack", HorseRanchWorldArt.SnailTrack("prop_snail_track", trackW, trackH), new Vector3(a.o.x + trackX, a.o.y + trackY + 0.05f, 0f), a.o.y + trackY);
+            BlockRect(a, trackX, trackY, trackX + trackW - 1, trackY + trackH - 1);
+            Interact(a, "Gamble_5", InteractKind.Gamble, "달팽이 경주 매표소", null, Cells(a, trackX, trackY, trackX + trackW - 1, trackY), false, Vector2Int.zero, Vector2Int.zero).EditorSetParam(5);
+            keep(Npc(a, "SnailBookie", Looks.Tipster, trackX - 1, trackY + 1, Vector2Int.right, null, InteractKind.Talk, "달팽이 조련사",
+                "오늘 컨디션 좋은 놈은 따로 있지. 배당표를 잘 봐.", "느려 보여도 끝까지 가 봐야 알아.", "트랙 앞에서 E 누르면 표 끊어 줄게."));
+            Label(a, "달팽이 경주", trackX + trackW * 0.5f, trackY + trackH + 0.4f);
+            string[] fans = { "가라! 3번! 기어라!", "저놈 껍데기 광 나는 것 좀 봐.", "달팽이한테 전 재산 건 사람 여기 있어요…" };
+            int[,] fanAt = { { 49, 20 }, { 52, 21 }, { 55, 20 }, { 58, 21 }, { 61, 20 } };
+            for (int i = 0; i < fanAt.GetLength(0); i++) keep(Npc(a, "SnailFan", Looks.Town(50 + i), fanAt[i, 0], fanAt[i, 1], Vector2Int.up, null, InteractKind.Talk, "구경꾼", fans));
+            a.lights.Add(new Vector3(55f, 26f, 7f));
+
+            // --- 숨겨진 문 (야바위 구역 뒷벽) ---
+            var doorGo = PlaceSprite(a.root, "HiddenDoorSprite", HorseRanchWorldArt.SecretDoor("prop_secret_door"), new Vector3(a.o.x + 41f, a.h - 2, 0f), a.h - 2.5f).gameObject;
+            var doorIt = Interact(a, "HiddenDoor", InteractKind.Door, "낡은 문", null, new[] { G(a, 41, a.h - 2) }, false, MazeO + new Vector2Int(9, 1), Vector2Int.up);
+            a.block[41, a.h - 2] = true;   // 문은 벽 칸에 있음 (바라보고 E)
+            var hidden = a.root.gameObject.AddComponent<HiddenDoorSpot>();
+            hidden.EditorSetup(doorGo, doorIt.gameObject);
+            result.hiddenDoor = hidden;
+
+            // --- 경비대 단속 (평소엔 숨어 있음) ---
+            var blockers = new List<GridMover>();
+            foreach (var c in new[] { new Vector2Int(13, 0), new Vector2Int(12, 1), new Vector2Int(14, 1) })
+            {
+                var g = Character("RaidBlocker", Looks.Guard, G(a, c.x, c.y), Vector2Int.up, 3f);
+                g.transform.SetParent(a.root, true); g.gameObject.SetActive(false); blockers.Add(g);
+            }
+            var chasers = new List<GridMover>();
+            foreach (var c in new[] { new Vector2Int(13, 2), new Vector2Int(12, 2), new Vector2Int(14, 2), new Vector2Int(13, 3), new Vector2Int(12, 3) })
+            {
+                var g = Character("RaidChaser", Looks.Guard, G(a, c.x, c.y), Vector2Int.up, 3.4f);
+                g.transform.SetParent(a.root, true); g.gameObject.SetActive(false); chasers.Add(g);
+            }
+            var raid = a.root.gameObject.AddComponent<RaidSquad>();
+            raid.EditorSetup(blockers.ToArray(), chasers.ToArray(), crowd.ToArray());
+            result.raid = raid;
+
+            a.lights.Add(new Vector3(13.5f, 3f, 5f)); a.lights.Add(new Vector3(45.5f, 16f, 6f));
+            Door(a, "Exit", G(a, 13, 0), HouseDO + new Vector2Int(4, 2), Vector2Int.right);
+            Label(a, "계단 (화가의 집)", 13, 1.5f); Label(a, "지하 도박장", 45.5f, 33);
             Finish(a);
-            return G(a, 6, 2);
+            return G(a, 13, 2);
+        }
+
+        // =====================================================================
+        // 비밀 통로 (19 × 12): 짧은 미로 끝에 전설의 괴도가 숨어 있음
+        // =====================================================================
+        static void BuildMaze()
+        {
+            var a = NewArea("비밀 통로", MazeO, 19, 12, 'm');
+            Walls(a);
+            Opening(a, 9, 0);
+            string[] rows =   // y 1 ~ 8 (x 1 ~ 17), '#' = 벽
+            {
+                "......#..........",
+                ".####.#.#######.#",
+                "....#...#.......#",
+                "###.#.###.#####.#",
+                "....#.....#...#..",
+                "..#.###.###.#.##.",
+                "..#.....#...#....",
+                "#########.#######",
+            };
+            for (int r = 0; r < rows.Length; r++)
+                for (int i = 0; i < 17; i++)
+                    if (rows[r][i] == '#') { a.tiles[i + 1, r + 1] = 'T'; a.block[i + 1, r + 1] = true; }
+            // 괴도의 방 (y 9: 벽 아래 한 줄)
+            Fill(a, 1, 9, 17, 9, 'u');
+            Npc(a, "MasterThief", Looks.Master, 13, 9, Vector2Int.down, null, InteractKind.MasterThief, "전설의 괴도", "…");
+            ShelfAt(a, 4, 9, -1, BookLines);
+            a.lights.Add(new Vector3(13f, 9f, 3f)); a.lights.Add(new Vector3(9f, 2f, 2.5f));
+            Door(a, "Exit", G(a, 9, 0), BlackO + new Vector2Int(41, 30), Vector2Int.down);
+            Label(a, "숨은 방", 9, 9.6f);
+            Finish(a);
+        }
+
+        // =====================================================================
+        // 감옥 (40 × 30): 서쪽 큰길 끝. 어두운 돌바닥, 감방 5칸, 고정 경비 (고개를 돌림) + 개를 데린 순찰 경비
+        // 보석금 · 작업으로 나가거나, 탈옥해서 들키지 않고 정문(아래)까지 가면 마을로 탈출
+        // =====================================================================
+        static void BuildJail(WorldBuildResult result)
+        {
+            var a = NewArea("감옥", JailO, 40, 30, 'm');
+            Walls(a);
+            Opening(a, 20, 0);
+            Fill(a, 1, 1, a.w - 2, 7, 'd');                                   // 마당 (흙)
+            Fill(a, 1, 8, a.w - 2, 8, 'T'); BlockRect(a, 1, 8, a.w - 2, 8);  // 건물 벽
+            a.block[20, 8] = false; a.tiles[20, 8] = 'm';                     // 마당으로 나가는 문
+            // 감방 5칸 (y 22~26), 앞쪽 쇠창살 (y 21)
+            var bars = HorseRanchWorldArt.Bars("prop_jail_bars", 6);
+            int[] cellX = { 3, 10, 17, 24, 31 };
+            for (int x = 2; x <= 37; x += 7) { Fill(a, x, 21, x, 27, 'T'); BlockRect(a, x, 21, x, 27); }
+            string[] inmates = { "암시장에서 끌려왔어. 이틀만 더 있었어도…", "탈옥? 경비 눈을 잘 봐. 고개 돌리는 순서가 있어.", "개 데린 경비는 마당을 빙빙 돌아.", "보석금 낼 돈만 있었어도." };
+            for (int c = 0; c < cellX.Length; c++)
+            {
+                int x0 = cellX[c];
+                Fill(a, x0, 22, x0 + 5, 27, 'w');
+                PlaceSprite(a.root, "Bars" + c, bars, new Vector3(a.o.x + x0, 21f, 0f), 21f);
+                BlockRect(a, x0, 21, x0 + 5, 21);
+                Prop(a, "Bed", props["bed"], x0 + 0.5f, 25, false); BlockRect(a, x0, 25, x0, 26);
+                if (c != 2) Npc(a, "Inmate" + c, Looks.Town(90 + c), x0 + 3, 23, Vector2Int.down, null, InteractKind.Talk, "죄수", inmates[c % inmates.Length]);
+            }
+            // 내 감방 (가운데): 창살 문 칸 · 침대 · 메뉴
+            var cellDoor = G(a, 19, 21);
+            a.block[19, 21] = false;   // 창살 문은 실행 중에 잠금 (탈옥할 때만 열림)
+            Interact(a, "CellBars", InteractKind.JailBars, "감방 창살", null, new[] { cellDoor }, false, Vector2Int.zero, Vector2Int.zero);
+            Interact(a, "CellBed", InteractKind.JailBed, "딱딱한 침대", null, Cells(a, 17, 25, 17, 26), false, Vector2Int.zero, Vector2Int.zero);
+            result.jailCell = G(a, 19, 24); result.jailCellDoor = cellDoor; result.jailExit = TownO + new Vector2Int(2, 30);
+            // 복도 (y 15~20) · 간수 책상 · 기둥
+            Counter(a, "WardenDesk", 27, 17, 4, C(110, 90, 70), C(70, 60, 50));
+            BlockRect(a, 27, 17, 30, 18);
+            Npc(a, "Warden", Looks.Guard, 29, 18, Vector2Int.down, null, InteractKind.JailBars, "간수", "얌전히 있으면 금방 나가.");
+            foreach (var p in new[] { new Vector2Int(6, 11), new Vector2Int(13, 12), new Vector2Int(26, 12), new Vector2Int(33, 11) }) { Fill(a, p.x, p.y, p.x + 1, p.y + 1, 'T'); BlockRect(a, p.x, p.y, p.x + 1, p.y + 1); }
+            // 경비들
+            var cone = HorseRanchWorldArt.VisionCone("fx_vision_cone");
+            var dogArt = HorseRanchWorldArt.GuardDog("prop_guard_dog");
+            var guards = new List<GuardWatcher>();
+            System.Action<string, int, int, Vector2Int[], Vector2Int[], int, float, bool> guard = (name, x, y, look, path, range, hold, withDog) =>
+            {
+                var m = Character(name, Looks.Guard, G(a, x, y), look != null && look.Length > 0 ? look[0] : Vector2Int.down, withDog ? 2.2f : 2.6f);
+                m.transform.SetParent(a.root, true);
+                var cg = new GameObject("Cone"); cg.transform.SetParent(m.transform, false);
+                var csr = cg.AddComponent<SpriteRenderer>(); csr.sprite = cone;
+                SpriteRenderer dsr = null;
+                if (withDog)
+                {
+                    var dg = new GameObject("Dog"); dg.transform.SetParent(a.root, false);
+                    dg.transform.position = m.transform.position;
+                    dsr = dg.AddComponent<SpriteRenderer>(); dsr.sprite = dogArt;
+                }
+                var w = m.gameObject.AddComponent<GuardWatcher>();
+                Vector2Int[] wp = null;
+                if (path != null) { wp = new Vector2Int[path.Length]; for (int i = 0; i < path.Length; i++) wp[i] = G(a, path[i].x, path[i].y); }
+                w.EditorSetup(m, csr, dsr, look, wp, range, hold);
+                guards.Add(w);
+            };
+            Vector2Int U = Vector2Int.up, D = Vector2Int.down, L = Vector2Int.left, R = Vector2Int.right;
+            guard("GuardHallW", 8, 17, new[] { R, D, L, D }, null, 5, 2.6f, false);
+            guard("GuardHallE", 33, 16, new[] { L, D, R, D }, null, 5, 2.2f, false);
+            guard("GuardHallMid", 20, 12, new[] { U, L, D, R }, null, 4, 1.8f, false);
+            guard("GuardGateW", 16, 2, new[] { R, U, L, U }, null, 4, 2.4f, false);
+            guard("GuardGateE", 24, 2, new[] { L, U, R, U }, null, 4, 2.0f, false);
+            guard("GuardPatrol", 4, 4, new[] { R }, new[] { new Vector2Int(4, 4), new Vector2Int(35, 4), new Vector2Int(35, 6), new Vector2Int(4, 6) }, 4, 1f, true);
+            result.jailGuards = guards.ToArray();
+            // 불빛 (어두운 감옥에 드문드문)
+            foreach (var p in new[] { new Vector3(10f, 17f, 4f), new Vector3(29f, 18f, 4f), new Vector3(20f, 23f, 4f), new Vector3(20f, 4f, 4f), new Vector3(6f, 4f, 3f), new Vector3(34f, 4f, 3f) })
+                a.lights.Add(p);
+            Door(a, "Exit", G(a, 20, 0), result.jailExit, Vector2Int.right);
+            Label(a, "감방", 20, 27.6f); Label(a, "간수", 29, 19.6f); Label(a, "마당", 20, 6); Label(a, "정문 (마을)", 20, 1.5f);
+            Finish(a);
         }
 
         static void BuildResidence(Vector2Int o, string name, Vector2Int townExit, CharacterLook look, string npcName, int shelfSecret, params string[] talk)
@@ -737,7 +939,7 @@ namespace HorseRanch.EditorTools
             Prop(a, "Plant", props["plant"], 1.5f, 1, true); Prop(a, "Plant", props["plant"], 20.5f, 1, true);
             Npc(a, "Shopper", Looks.Town(36), 8, 4, Vector2Int.right, new RectInt(MarketO.x + 2, 1, 18, 5), InteractKind.Talk, "장보는 주민",
                 "황금 귀리 먹인 말이 G1 우승했대!", "여기 김밥 진짜 맛있어.");
-            Door(a, "Exit", G(a, 11, 0), TownO + new Vector2Int(42, 39), Vector2Int.down);
+            Door(a, "Exit", G(a, 11, 0), TownO + new Vector2Int(31, 39), Vector2Int.down);
             Label(a, "분식 노점", 6, 6); Label(a, "사료 가게", 16, 6); Label(a, "출구", 11, 1.5f);
             Finish(a);
         }
@@ -762,8 +964,71 @@ namespace HorseRanch.EditorTools
             Prop(a, "Plant", props["plant"], 1.5f, 1, true); Prop(a, "Plant", props["plant"], 14.5f, 1, true);
             Npc(a, "BankGuest", Looks.Town(30), 6, 3, Vector2Int.up, new RectInt(BankO.x + 4, 2, 8, 3), InteractKind.Talk, "손님",
                 "대출 이자가 또 올랐대…", "흑철 목장 도철이 여기 단골이야. 남의 땅 사는 데 돈을 쓴다지.");
-            Door(a, "Exit", G(a, 8, 0), TownO + new Vector2Int(51, 39), Vector2Int.down);
+            Door(a, "Exit", G(a, 8, 0), TownO + new Vector2Int(40, 39), Vector2Int.down);
             Label(a, "대출 창구", 8, 5); Label(a, "출구", 8, 1.5f);
+            Finish(a);
+        }
+
+        // =====================================================================
+        // 주점 (22 × 14): 손님들과 이야기하면 오늘 경주 소문, 메뉴를 시키면 더 확실한 힌트
+        // =====================================================================
+        static void BuildTavern()
+        {
+            var a = NewArea("주점", TavernO, 22, 14, 'w');
+            Walls(a);
+            Opening(a, 11, 0);
+            // 바 카운터 + 주인
+            Counter(a, "Bar", 4, 9, 14, C(150, 96, 56), C(96, 58, 34));
+            BlockRect(a, 4, 9, 17, 11);
+            Interact(a, "Bar", InteractKind.TavernBar, "주점 카운터", null, Cells(a, 4, 9, 17, 9), false, Vector2Int.zero, Vector2Int.zero);
+            Npc(a, "Barkeep", Looks.Shopkeeper, 11, 10, Vector2Int.down, null, InteractKind.TavernBar, "주점 주인", "뭐 드릴까?");
+            Prop(a, "Shelf", props["shelf"], 6.5f, 11, true); Prop(a, "Shelf", props["shelf"], 15.5f, 11, true);
+            Sign(a.root, "주점 메뉴", new Vector3(a.o.x + 11f, 12.4f, 0f), 2.6f, YSort.Order(12f), 4.2f);
+            // 테이블 4개 (테이블에서도 주문 가능) + 단골 손님 5명
+            int[] tx = { 3, 8, 13, 18 };
+            for (int i = 0; i < tx.Length; i++)
+            {
+                Prop(a, "Table", props["table"], tx[i], 5, true);
+                BlockRect(a, tx[i], 5, tx[i] + 1, 5);
+                Interact(a, "TableOrder_" + i, InteractKind.TavernTable, "테이블 주문", null, Cells(a, tx[i], 5, tx[i] + 1, 5), false, Vector2Int.zero, Vector2Int.zero);
+            }
+            string[] names = { "말 주인 최씨", "기수 지망생", "마방 청소부", "은퇴한 조교사", "취한 손님" };
+            int[,] seat = { { 5, 5 }, { 10, 5 }, { 12, 5 }, { 17, 5 }, { 7, 2 } };
+            Vector2Int[] face = { Vector2Int.left, Vector2Int.left, Vector2Int.right, Vector2Int.right, Vector2Int.up };
+            for (int i = 0; i < names.Length; i++)
+            {
+                var npc = Npc(a, "Patron" + i, Looks.Town(60 + i), seat[i, 0], seat[i, 1], face[i], null, InteractKind.TavernPatron, names[i], "...");
+                npc.GetComponent<Interactable>().EditorSetParam(i);
+            }
+            Prop(a, "Plant", props["plant"], 1.5f, 1, true); Prop(a, "Plant", props["plant"], 20.5f, 1, true);
+            Door(a, "Exit", G(a, 11, 0), TownO + new Vector2Int(70, 22), Vector2Int.down);
+            Label(a, "바", 11, 8); Label(a, "출구", 11, 1.5f);
+            Finish(a);
+        }
+
+        // =====================================================================
+        // 숨은 오두막 (18 × 12): 마을 동남쪽 숲의 비밀 통로 안. 도박 고수 아저씨가 사는 곳
+        // =====================================================================
+        static void BuildCabin()
+        {
+            var a = NewArea("숨은 오두막", CabinO, 18, 12, 'g');
+            for (int x = 0; x < a.w; x++)
+                for (int y = 0; y < a.h; y++)
+                {
+                    bool border = x < 1 || y < 1 || x >= a.w - 1 || y >= a.h - 2;
+                    if (!border || (y == 0 && x == 9)) continue;
+                    a.block[x, y] = true;
+                    if ((x + y) % 2 == 0 || y >= a.h - 2) Prop(a, "Tree", props["tree"], x + 0.5f, y, false);
+                }
+            Fill(a, 9, 0, 9, 4, 'r');
+            Fill(a, 3, 2, 6, 3, 'k'); Fill(a, 12, 2, 15, 3, 'k');   // 텃밭 · 꽃밭
+            BuildingAt(a, "bld_cabin", "오두막", 6, 5, 6, 4, -1, C(110, 70, 40), C(150, 104, 64), C(80, 50, 30));
+            Npc(a, "GambleMaster", Looks.Master, 10, 4, Vector2Int.down, null, InteractKind.GambleMaster, "도박 고수 아저씨");
+            BenchAt(a, 13, 4);
+            Prop(a, "Hay", props["hay"], 3.5f, 5, true);
+            LampAt(a, 5.5f, 4);
+            Door(a, "Exit", G(a, 9, 0), TownO + new Vector2Int(83, 7), Vector2Int.left);
+            Label(a, "오두막", 9, 9.6f); Label(a, "숲 밖으로", 9, 1.5f);
             Finish(a);
         }
 
@@ -809,24 +1074,33 @@ namespace HorseRanch.EditorTools
         /// <summary>마을 큰길 세 끝: 서쪽 떠돌이 상인 공터, 동쪽 강가 낚시터, 남쪽 야생마 초원 가는 길</summary>
         static void BuildRoadEnds(Area a)
         {
-            // --- 서쪽: 떠돌이 말 상인 (오는 날만 마차 · 상인 · 말이 보임) ---
-            var wagon = PlaceSprite(a.root, "MerchantWagon", props["wagon"], new Vector3(a.o.x + 2f, a.o.y + 33f, 0f), 33f);
+            // --- 서쪽 큰길 끝: 감옥 정문 (마을에선 들어갈 수 없고, 갇히면 안에서 나옴) ---
+            Fill(a, 0, 30, 1, 31, 'r');
+            PlaceSprite(a.root, "JailGate", HorseRanchWorldArt.JailGate("prop_jail_gate"), new Vector3(a.o.x - 0.5f, a.o.y + 29.6f, 0f), 29.6f);
+            Interact(a, "JailGate", InteractKind.JailGate, "감옥 정문", null, new[] { G(a, 0, 30), G(a, 0, 31) }, false, Vector2Int.zero, Vector2Int.zero);
+            BlockRect(a, 0, 30, 0, 31);
+            Sign(a.root, "감옥", new Vector3(a.o.x + 3.5f, a.o.y + 33.4f, 0f), 1.6f, YSort.Order(33f) + 5, 4.2f);
+            Label(a, "감옥", 3, 34);
+
+            // --- 떠돌이 말 상인 (광장 서쪽 공터, 오는 날만 마차 · 상인 · 말이 보임) ---
+            const int mx = 29;
+            var wagon = PlaceSprite(a.root, "MerchantWagon", props["wagon"], new Vector3(a.o.x + 2f + mx, a.o.y + 33f, 0f), 33f);
             var tied = new GameObject("MerchantHorse");
             tied.transform.SetParent(a.root, false);
-            tied.transform.position = new Vector3(a.o.x + 7f, a.o.y + 34.6f, 0f);
+            tied.transform.position = new Vector3(a.o.x + 7f + mx, a.o.y + 34.6f, 0f);
             tied.transform.localScale = new Vector3(0.8f, 0.8f, 1f);
             var tsr = tied.AddComponent<SpriteRenderer>();
             tsr.sprite = horseArt.gallopA; tsr.color = new Color(0.42f, 0.27f, 0.16f); tsr.flipX = true; tsr.sortingOrder = YSort.Order(34f);
             var tack = new GameObject("Tack"); tack.transform.SetParent(tied.transform, false);
             var tk = tack.AddComponent<SpriteRenderer>(); tk.sprite = horseArt.tack; tk.flipX = true; tk.sortingOrder = YSort.Order(34f) + 1;
-            var merchant = Npc(a, "Merchant", Looks.Merchant, 5, 32, Vector2Int.down, null, InteractKind.Merchant, "떠돌이 말 상인",
+            var merchant = Npc(a, "Merchant", Looks.Merchant, 5 + mx, 32, Vector2Int.down, null, InteractKind.Merchant, "떠돌이 말 상인",
                 "먼 고장에서 좋은 말을 데려왔지.");
-            Sign(a.root, "떠돌이 말 상인", new Vector3(a.o.x + 3.5f, a.o.y + 29.2f, 0f), 3.6f, YSort.Order(29f) + 5, 4.2f);
-            Interact(a, "MerchantSign", InteractKind.Merchant, "떠돌이 상인 공터", null, new[] { G(a, 2, 32), G(a, 3, 32) }, false, Vector2Int.zero, Vector2Int.zero);
+            var merchantSign = Sign(a.root, "떠돌이 말 상인", new Vector3(a.o.x + 4.5f + mx, a.o.y + 37.4f, 0f), 3.6f, YSort.Order(37f) + 5, 4.2f);
+            Interact(a, "MerchantSign", InteractKind.Merchant, "떠돌이 상인 공터", null, new[] { G(a, 2 + mx, 32), G(a, 3 + mx, 32) }, false, Vector2Int.zero, Vector2Int.zero);
             var camp = a.root.gameObject.AddComponent<MerchantCamp>();
-            camp.EditorSetup(new[] { wagon.gameObject, tied, merchant.gameObject });
+            camp.EditorSetup(new[] { wagon.gameObject, tied, merchant.gameObject, merchantSign.transform.parent.gameObject });   // 간판도 상인이 온 날만
             merchantCamp = camp;
-            Label(a, "떠돌이 상인", 4, 36);
+            Label(a, "떠돌이 상인", 4 + mx, 36);
 
             // --- 동쪽: 강 + 나무 선착장 + 낚시터 ---
             Fill(a, a.w - 2, 25, a.w - 1, 36, 'v');
@@ -869,10 +1143,10 @@ namespace HorseRanch.EditorTools
             var sr = go.AddComponent<SpriteRenderer>();
             sr.sprite = horseArt.gallopA;
             sr.sortingOrder = YSort.Order(8f);
-            BlockRect(a, 15, 8, 16, 8);
+            // 말 자리는 지형으로 막지 않고, 말이 있는 날만 실행 중에 막는다 (놓친 뒤엔 지나갈 수 있음)
             Interact(a, "WildHorse", InteractKind.WildHorse, "야생마", null, Cells(a, 13, 8, 16, 8), false, Vector2Int.zero, Vector2Int.zero);
             var spot = go.AddComponent<WildHorseSpot>();
-            spot.EditorSetup(sr, new[] { horseArt.gallopA, horseArt.gallopB });
+            spot.EditorSetup(sr, new[] { horseArt.gallopA, horseArt.gallopB }, map, new[] { G(a, 15, 8), G(a, 16, 8) });
 
             Door(a, "Exit", G(a, 14, a.h - 1), TownO + new Vector2Int(46, 2), Vector2Int.up);
             Door(a, "Exit2", G(a, 15, a.h - 1), TownO + new Vector2Int(47, 2), Vector2Int.up);
@@ -1116,8 +1390,12 @@ namespace HorseRanch.EditorTools
             float lr = id == "bld_hall" ? 6f : id == "bld_stadium" ? 4.5f : 2.8f;
             a.lights.Add(new Vector3(fx, y0 + 0.6f, lr));
             if (id == "bld_hall") { a.lights.Add(new Vector3(x0 + 2f, y0 + 1f, 3.5f)); a.lights.Add(new Vector3(x0 + w - 2f, y0 + 1f, 3.5f)); }
-            if (id == "bld_stadium") { a.lights.Add(new Vector3(x0 + 0.5f, y0 + h, 4f)); a.lights.Add(new Vector3(x0 + w - 0.5f, y0 + h, 4f)); }
-            BlockRect(a, x0, y0, x0 + w - 1, y0 + h - 1);
+            if (id == "bld_stadium") { a.lights.Add(new Vector3(x0 + 0.5f, y0 + 9.6f, 4f)); a.lights.Add(new Vector3(x0 + w - 0.5f, y0 + 9.6f, 4f)); }   // 짧아진 조명탑 머리
+            // 그림이 실제로 차 있는 칸만 막음 (지붕 위 빈 하늘 · 조명탑 기둥 때문에 길이 막히지 않게)
+            var mask = HorseRanchWorldArt.LastFacadeMask;
+            for (int cx = 0; cx < w; cx++)
+                for (int cy = 0; cy < h; cy++)
+                    if (mask == null || mask[cx, cy]) a.block[x0 + cx, y0 + cy] = true;
             a.buildings.Add(new KeyValuePairRect(new RectInt(x0, y0, w, h), roof));
             Sign(a.root, label, new Vector3(a.o.x + x0 + w * 0.5f, a.o.y + y0 + 2.45f, 0f), Mathf.Min(w - 0.4f, label.Length * 0.5f + 0.8f), YSort.Order(a.o.y + y0) + 5, 4.2f);
             if (doorX < 0) return new Vector2Int(-999, -999);
@@ -1401,6 +1679,7 @@ namespace HorseRanch.EditorTools
             static readonly int[] Hairs = { 0x3A2418, 0x1E1A1A, 0x8A5A2A, 0xC8A060, 0x6A3A2A, 0x2A2A3A };
             static readonly string[] Names = { "동네 아저씨", "산책하는 주민", "경마 팬", "학생", "할머니", "마부", "관광객", "목장 일꾼", "우체부", "화가", "낚시꾼" };
 
+            public static CharacterLook Guard { get { return new CharacterLook(Skin2, Hex(0x1E1A1A), Hex(0x2E3E6A), Hex(0x1E2440), Hex(0x1E2440), 0); } }
             public static CharacterLook Town(int i)
             {
                 Color[] skins = { Skin1, Skin2, Skin3 };

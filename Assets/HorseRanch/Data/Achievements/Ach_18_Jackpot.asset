@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 96655474840cc6f419d4463dbd7c8c70, type: 3}
+  m_Name: Ach_18_Jackpot
+  m_EditorClassIdentifier: Assembly-CSharp::HorseRanch.AchievementDefinitionSO
+  achievement:
+    id: 18
+    displayName: "\uC7AD\uD31F"
+    description: "\uC2AC\uB86F\uBA38\uC2E0\uC5D0\uC11C \uD310\uB3C8 20\uBC30 \uC774\uC0C1
+      \uB2F9\uCCA8 \uB610\uB294 \uC7AD\uD31F"
+    rewardText: "\uCE6D\uD638 \u300C\uC7AD\uD31F \uC0AC\uB098\uC774\u300D + 3,000G"
+    rewardGold: 3000
+    rewardTitle: "\uC7AD\uD31F \uC0AC\uB098\uC774"

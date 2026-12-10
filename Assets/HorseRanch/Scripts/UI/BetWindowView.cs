@@ -92,7 +92,17 @@ namespace HorseRanch
                 row.SetText(3, form.Length > 0 ? form : "신마");
                 row.SetText(4, h.Total.ToString("0"));
                 sb.Length = 0;
-                for (int s = 0; s < RanchConst.StatCount; s++) sb.Append(Data.stats[s].shortName).Append(Mathf.RoundToInt(h.stats[s])).Append(' ');
+                // 이 경주의 핵심 스탯만 이름 그대로 크게, 나머지는 합만 작게 (약자 대신 알아보기 쉽게)
+                var key = Data.races[raceIndex].growthStats;
+                float rest = h.Total;
+                for (int k = 0; k < key.Length; k++)
+                {
+                    int s = (int)key[k];
+                    float v = h.stats[s];
+                    rest -= v;
+                    sb.Append(k > 0 ? "  " : "").Append(Data.stats[s].displayName).Append(" <b><color=").Append(v >= 8f ? "#F2BF37" : v >= 5f ? "#E8E8E0" : "#9AA39A").Append(">").Append(Mathf.RoundToInt(v)).Append("</color></b>");
+                }
+                sb.Append("  <size=80%><color=#8F9A8F>기타 ").Append(Mathf.RoundToInt(rest)).Append("</color></size>");
                 row.SetText(5, sb.ToString());
                 row.SetText(6, Mathf.RoundToInt(h.condition).ToString());
                 row.SetText(7, g.Odds(raceIndex, BetType.Win, (i + 1).ToString(), 0f).ToString("0.0"));

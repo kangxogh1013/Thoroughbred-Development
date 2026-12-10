@@ -143,7 +143,9 @@ namespace HorseRanch
                 case TutorialStep.Shop: return "상점에서 아이템 하나 사보기 (첫 구매 무료)";
                 case TutorialStep.Market: return "시장 사료 가게에서 말 음식 사보기 (첫 구매 무료)";
                 case TutorialStep.Bet: return "도박장 마권 판매소에서 마권 사기 (" + RanchGame.Gold(g.Data.balance.freeBetMax) + "까지 무료)";
-                case TutorialStep.Watch: return "경기장 진행요원에게 말 걸어 경주 관람하기";
+                case TutorialStep.Watch:
+                    int seen = 0; for (int i = 0; i < g.State.races.Count; i++) if (g.State.races[i].done) seen++;
+                    return "경기장 진행요원에게 말 걸어 오늘 경주 2개 모두 관람하기 (" + seen + "/" + g.State.races.Count + ")";
                 case TutorialStep.Bank: return "광장 은행원에게 아버지의 빚 확인하기";
                 case TutorialStep.Sleep: return "집 침대에서 자고 하루 마치기";
             }

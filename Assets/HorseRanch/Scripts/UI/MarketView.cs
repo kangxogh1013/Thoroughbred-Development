@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -5,7 +6,8 @@ using UnityEngine.UI;
 namespace HorseRanch
 {
     /// <summary>
-    /// 시장: 사람 음식(오늘 하루 효과) + 말 음식(고른 말에게 바로 먹임).
+    /// 시장 가게 하나: 분식집(사람 음식, 오늘 하루 효과 + 조합) 또는 사료 가게(말 음식, 고른 말에게 바로 먹임).
+    /// GameUI가 창을 열기 전에 SetShop으로 어느 가게인지 정한다.
     /// 비싼 말 음식은 스탯을 영구히 올리지만 하루 구매 개수 제한이 있다.
     /// </summary>
     public class MarketView : RanchViewBase
@@ -23,6 +25,11 @@ namespace HorseRanch
 
         private int horseIndex;
         private int stat;
+        private bool feedShop = true;
+        private readonly List<int> shown = new List<int>();   // 이 가게에서 보여 주는 음식 번호
+
+        /// <summary>true = 사료 가게 (말 음식), false = 분식집 (사람 음식)</summary>
+        public void SetShop(bool feed) { feedShop = feed; }
 
         private void Awake()
         {
@@ -60,13 +67,20 @@ namespace HorseRanch
                 ((Image)statButtons[i].targetGraphic).color = i == stat ? UITheme.Accent : UITheme.Panel2;
             }
 
+            // 분식집이면 말 고르기 · 스탯 고르기 줄을 숨김
+            prevHorse.transform.parent.gameObject.SetActive(feedShop);
+            if (statButtons.Length > 0) statButtons[0].transform.parent.gameObject.SetActive(feedShop);
+
             var foods = Data.foods;
-            for (int i = 0; i < foodRows.Length; i++)
+            shown.Clear();
+            for (int i = 0; i < foods.Length; i++) if (foods[i].forHorse == feedShop) shown.Add(i);
+            for (int r = 0; r < foodRows.Length; r++)
             {
-                var row = foodRows[i];
-                bool has = i < foods.Length;
+                var row = foodRows[r];
+                bool has = r < shown.Count;
                 row.gameObject.SetActive(has);
                 if (!has) continue;
+                int i = shown[r];
                 var f = foods[i];
                 int left = Game.FoodLeftToday(i);
                 string limit = f.dailyLimit > 0 ? "  <size=75%><color=#B8860B>오늘 " + left + "/" + f.dailyLimit + "개 남음</color></size>" : "";
@@ -79,13 +93,26 @@ namespace HorseRanch
                 row.SetInteractable(ok);
                 row.SetBackground(f.dailyLimit > 0 ? UITheme.Panel2 : UITheme.Panel);
             }
-            noteText.text = "말 음식은 위에서 고른 말에게 바로 먹입니다. 비싼 사료는 스탯이 <b>영구히</b> 오르지만 하루 구매 개수가 정해져 있어요 (자고 나면 초기화).";
+            if (feedShop) noteText.text = "말 음식은 위에서 고른 말에게 바로 먹입니다. 비싼 사료는 스탯이 <b>영구히</b> 오르지만 하루 구매 개수가 정해져 있어요 (자고 나면 초기화).";
+            else
+            {
+                var sb = new System.Text.StringBuilder("음식은 하루 한 번씩. <b>두 가지를 같이 먹으면 조합 효과</b>가 붙어요. 오늘 행운 <b>" + Game.LuckToday + "</b>\n");
+                for (int c = 0; c < Game.ComboCount; c++)
+                {
+                    sb.Append(Game.HasCombo(c) ? "<color=#2A6A3D>[완료] " : "- ")
+                      .Append(RanchGame.FoodCombos[c, 0]).Append(" + ").Append(RanchGame.FoodCombos[c, 1])
+                      .Append(" = ").Append(RanchGame.FoodCombos[c, 2]).Append(" (").Append(RanchGame.FoodCombos[c, 3]).Append(")")
+                      .Append(Game.HasCombo(c) ? "</color>" : "").Append(c % 2 == 1 ? "\n" : "    ");
+                }
+                noteText.text = sb.ToString();
+            }
         }
 
-        private void OnBuy(int i)
+        private void OnBuy(int r)
         {
+            if (r < 0 || r >= shown.Count) return;
             var h = Selected;
-            Game.BuyFood(i, h != null ? h.id : 0, stat);
+            Game.BuyFood(shown[r], h != null ? h.id : 0, stat);
         }
     }
 }

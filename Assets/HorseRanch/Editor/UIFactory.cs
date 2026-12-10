@@ -278,5 +278,14 @@ namespace HorseRanch.EditorTools
             p.floatValue = value;
             so.ApplyModifiedPropertiesWithoutUndo();
         }
+
+        public static void SetInt(Object target, string field, int value)
+        {
+            var so = new SerializedObject(target);
+            var p = so.FindProperty(field);
+            if (p == null) { Debug.LogError("[HorseRanch] " + target.GetType().Name + "." + field + " 필드를 찾을 수 없습니다"); return; }
+            p.intValue = value;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
     }
 }

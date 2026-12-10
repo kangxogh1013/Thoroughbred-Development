@@ -29,6 +29,8 @@ namespace HorseRanch.EditorTools
                 case "bld_market": DrawMarket(px, nt, doorX); break;
                 case "bld_barn": DrawBarn(px, nt, doorX); break;
                 case "bld_breed": DrawBreed(px, nt); break;
+                case "bld_tavern": DrawTavern(px, nt, doorX); break;
+                case "bld_cabin": DrawCabin(px, nt); break;
                 case "bld_home": DrawCottage(px, nt, doorX, roof, C(238, 222, 192), 0); break;
                 case "bld_houseA": DrawCottage(px, nt, doorX, roof, C(222, 190, 140), 1); break;
                 case "bld_houseB": DrawCottage(px, nt, doorX, roof, C(240, 236, 226), 2); break;
@@ -36,8 +38,28 @@ namespace HorseRanch.EditorTools
                 default: DrawCottage(px, nt, doorX, roof, C(184, 92, 70), 4); break;   // houseD: 붉은 벽돌
             }
             px.Outline(Line);
+            LastFacadeMask = CoverMask(px, w, h);
             night = Save(id + "_night", nt, Vector2.zero);
             return Save(id, px, Vector2.zero);
+        }
+
+        /// <summary>마지막으로 그린 건물의 칸별 "그림이 차 있는지" (true = 막음). 빈 하늘 · 지붕 모서리 · 조명탑 기둥 칸은 지나갈 수 있게</summary>
+        public static bool[,] LastFacadeMask;
+
+        /// <summary>칸(32x32)마다 불투명 픽셀이 40% 넘으면 막힌 칸</summary>
+        static bool[,] CoverMask(Px px, int w, int h)
+        {
+            var m = new bool[w, h];
+            for (int cx = 0; cx < w; cx++)
+                for (int cy = 0; cy < h; cy++)
+                {
+                    int n = 0;
+                    for (int y = cy * T; y < cy * T + T; y++)
+                        for (int x = cx * T; x < cx * T + T; x++)
+                            if (px.Get(x, y).a > 40) n++;
+                    m[cx, cy] = cy == 0 || n >= T * T * 0.4f;
+                }
+            return m;
         }
 
         // ===================================================================
@@ -293,44 +315,57 @@ namespace HorseRanch.EditorTools
         {
             int W = px.w, H = px.h;
             var concrete = C(214, 214, 206); var dark = C(160, 162, 160); var blue = C(50, 96, 170);
-            px.Rect(0, 0, W, 120, concrete);
-            for (int y = 20; y < 120; y += 20) px.Rect(0, y, W, 2, dark);
-            // 아치 기둥 줄 (관중석 아래 통로)
-            for (int x = 8; x < W - 8; x += 32) { px.Rect(x, 0, 6, 90, dark); px.Ellipse(x + 19, 74, 13, 10, C(120, 120, 126)); px.Rect(x + 6, 0, 26, 74, C(120, 120, 126)); }
-            // 관중석 계단 (위쪽) 색색 좌석
-            for (int y = 92; y < 120; y += 6)
-                for (int x = 0; x < W; x += 6) px.Rect(x, y, 5, 4, SeatColors[Hash(x, y, 5) % 4]);
-            // 정문 큰 아치 + 매표소
+            const int wallTop = 140, standTop = 250, roofTop = 284;
+            // 바깥 벽 (아치 통로)
+            px.Rect(0, 0, W, wallTop, concrete);
+            for (int y = 24; y < wallTop; y += 24) px.Rect(0, y, W, 2, dark);
+            for (int x = 8; x < W - 8; x += 32) { px.Rect(x, 0, 6, 100, dark); px.Ellipse(x + 19, 82, 13, 10, C(120, 120, 126)); px.Rect(x + 6, 0, 26, 82, C(120, 120, 126)); }
+            px.Rect(0, wallTop - 8, W, 8, Shade(concrete, 0.82f));
+            // 관중석: 뒤로 갈수록 살짝 좁아지는 계단식 좌석 4단
+            for (int tier = 0; tier < 4; tier++)
+            {
+                int y0 = wallTop + tier * 27, inset = tier * 6;
+                px.Rect(inset, y0, W - inset * 2, 27, dark);
+                for (int y = y0 + 3; y < y0 + 24; y += 6)
+                    for (int x = inset + 2; x < W - inset - 2; x += 6) px.Rect(x, y, 5, 4, SeatColors[Hash(x, y, 5) % 4]);
+                px.Rect(inset, y0 + 24, W - inset * 2, 3, concrete);   // 통로
+            }
+            // 전광판 (가운데)
             int dc = doorX * T + 16;
-            px.Rect(dc - 30, 0, 60, 76, C(170, 40, 40)); px.Ellipse(dc, 76, 30, 14, C(170, 40, 40));
-            px.Rect(dc - 24, 0, 48, 70, C(70, 40, 30)); px.Ellipse(dc, 70, 24, 10, C(70, 40, 30));
-            px.Rect(dc - 1, 0, 2, 70, C(40, 24, 18));
-            nt.Rect(dc - 24, 0, 48, 70, C(255, 200, 110, 120));
-            foreach (int tx in new[] { dc - 70, dc + 46 }) { px.Rect(tx, 18, 24, 22, C(240, 236, 220)); Win(px, nt, tx + 3, 24, 18, 12, C(170, 40, 40), false, false); }
+            px.Rect(dc - 60, standTop - 52, 120, 40, C(40, 40, 46)); px.Rect(dc - 56, standTop - 48, 112, 32, C(20, 30, 24));
+            for (int i = 0; i < 6; i++) px.Rect(dc - 50 + i * 18, standTop - 38, 12, 8, i % 2 == 0 ? C(250, 200, 60) : C(90, 220, 120));
+            nt.Rect(dc - 56, standTop - 48, 112, 32, C(120, 255, 160, 90));
+            // 정문 큰 아치 + 매표소
+            px.Rect(dc - 32, 0, 64, 86, C(170, 40, 40)); px.Ellipse(dc, 86, 32, 15, C(170, 40, 40));
+            px.Rect(dc - 26, 0, 52, 80, C(70, 40, 30)); px.Ellipse(dc, 80, 26, 11, C(70, 40, 30));
+            px.Rect(dc - 1, 0, 2, 80, C(40, 24, 18));
+            nt.Rect(dc - 26, 0, 52, 80, C(255, 200, 110, 120));
+            foreach (int tx in new[] { dc - 74, dc + 50 }) { px.Rect(tx, 18, 24, 22, C(240, 236, 220)); Win(px, nt, tx + 3, 24, 18, 12, C(170, 40, 40), false, false); }
             // 늘어진 배너
-            foreach (int bx in new[] { 30, W - 50 }) { px.Rect(bx, 40, 18, 46, blue); px.Rect(bx + 3, 50, 12, 4, C(240, 200, 70)); px.Rect(bx, 36, 18, 4, C(240, 200, 70)); }
+            foreach (int bx in new[] { 30, W - 50 }) { px.Rect(bx, 50, 18, 52, blue); px.Rect(bx + 3, 62, 12, 4, C(240, 200, 70)); px.Rect(bx, 46, 18, 4, C(240, 200, 70)); }
             // 휘어진 지붕 (캐노피)
             for (int x = 0; x < W; x++)
             {
                 float t = (x - W / 2f) / (W / 2f);
-                int top = 120 + 22 + (int)(16 * (1f - t * t));
-                px.Rect(x, 120, 1, top - 120, (x / 10) % 2 == 0 ? blue : Shade(blue, 0.86f));
-                px.Rect(x, 120, 1, 4, Shade(blue, 0.6f));
+                int top = standTop + 18 + (int)(16 * (1f - t * t));
+                px.Rect(x, standTop, 1, Mathf.Min(top, roofTop) - standTop, (x / 10) % 2 == 0 ? blue : Shade(blue, 0.86f));
+                px.Rect(x, standTop, 1, 4, Shade(blue, 0.6f));
             }
-            // 깃발
-            for (int fx = 30; fx < W - 20; fx += 58)
+            // 깃발 (지붕 위 짧게)
+            for (int fx = 40; fx < W - 30; fx += 64)
             {
-                int top = Mathf.Min(H - 2, 150 + 30);
-                px.Rect(fx, 140, 2, top - 140, C(80, 80, 90));
-                for (int i = 0; i < 12; i++) px.Rect(fx + 2, top - 2 - i, 14 - i, 1, fx % 2 == 0 ? C(220, 50, 50) : C(250, 210, 60));
+                int top = roofTop + 18;
+                px.Rect(fx, roofTop - 10, 2, top - roofTop + 10, C(80, 80, 90));
+                for (int i = 0; i < 10; i++) px.Rect(fx + 2, top - 2 - i, 12 - i, 1, fx % 2 == 0 ? C(220, 50, 50) : C(250, 210, 60));
             }
-            // 조명탑 (양 끝)
+            // 조명탑 (양 끝, 지붕 바로 위까지만 짧게)
             foreach (int lx in new[] { 4, W - 22 })
             {
-                px.Rect(lx + 8, 120, 3, H - 130, C(90, 90, 100));
-                px.Rect(lx, H - 14, 18, 12, C(60, 60, 70));
-                for (int i = 0; i < 3; i++) px.Rect(lx + 2 + i * 5, H - 11, 4, 6, C(250, 250, 220));
-                nt.Rect(lx - 4, H - 18, 26, 20, C(255, 250, 220, 120)); nt.Rect(lx + 2, H - 11, 14, 6, C(255, 255, 240));
+                int head = roofTop + 20;
+                px.Rect(lx + 8, standTop, 3, head - standTop, C(90, 90, 100));
+                px.Rect(lx, head, 18, 12, C(60, 60, 70));
+                for (int i = 0; i < 3; i++) px.Rect(lx + 2 + i * 5, head + 3, 4, 6, C(250, 250, 220));
+                nt.Rect(lx - 4, head - 4, 26, 20, C(255, 250, 220, 120)); nt.Rect(lx + 2, head + 3, 14, 6, C(255, 255, 240));
             }
         }
 

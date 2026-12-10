@@ -53,6 +53,8 @@ namespace HorseRanch
         private int plannedDay = -1;
         private float scheduleTimer;
         private static readonly HashSet<string> OutdoorAreas = new HashSet<string> { "목장 마을", "경기장", "깊은 숲", "야생마 초원" };
+        // 비 · 눈이 화면에 내리는 곳 (경기장 · 집 · 가게 등 건물 안은 제외)
+        private static readonly HashSet<string> WeatherAreas = new HashSet<string> { "목장 마을", "깊은 숲", "야생마 초원" };
         private string overlayArea;
         private bool stepParity;
 
@@ -71,6 +73,7 @@ namespace HorseRanch
             // 주민 일정 (저녁 귀가 · 다음 날 복귀): 0.25초마다
             scheduleTimer -= Time.deltaTime;
             if (scheduleTimer <= 0f && !inEnding) { scheduleTimer = 0.25f; UpdateNpcSchedule(); }
+            UpdateJail();   // 단속 · 감옥 · 숨겨진 문
 
             bool inCinema = cinema != null && cinema.Playing;
             bool hidden = title.IsOpen || cutscene.IsOpen || inEnding || gameOverShown || inCinema;
@@ -79,7 +82,7 @@ namespace HorseRanch
                 // 날씨 화면 효과: 실외에서만 (타이틀 · 연출 중엔 끔)
                 weatherShown = hidden ? -2 : g.State.weather;
                 weatherArea = currentArea;
-                weather.SetWeather(g.State.weather, !hidden && OutdoorAreas.Contains(currentArea));
+                weather.SetWeather(g.State.weather, !hidden && WeatherAreas.Contains(currentArea));
             }
             if (hidden) { SetOverlay(Color.clear); if (lighting != null) lighting.Apply(0f, false); shownClock = -1; return; }
 
@@ -103,8 +106,11 @@ namespace HorseRanch
                 if (!OutdoorAreas.Contains(currentArea)) c.a *= 0.4f;
                 SetOverlay(c);
                 // 어둠 + 가로등: 저녁 6시에 불이 켜짐
-                if (lighting != null) lighting.Apply(Darkness(m) * maxDarkness, m >= g.Data.balance.eveningMinute);
+                float dark = Darkness(m) * maxDarkness;
+                if (currentArea == JailArea) dark = Mathf.Max(dark, 0.45f);   // 감옥은 낮에도 어둑어둑
+                if (lighting != null) lighting.Apply(dark, m >= g.Data.balance.eveningMinute || currentArea == JailArea);
             }
+            if (AlarmOverlay()) overlayArea = "";   // 경고등이 꺼지면 원래 색조로 돌아가게
         }
 
         private void SetOverlay(Color c)
@@ -139,7 +145,7 @@ namespace HorseRanch
 
         private void OnClockEvent(ClockEvent ev)
         {
-            var b = Game.Data.balance;
+            var b = Game.Data.balance; var g = Game;
             switch (ev)
             {
                 case ClockEvent.Evening:
@@ -151,12 +157,12 @@ namespace HorseRanch
                     break;
                 case ClockEvent.Bedtime:
                     toast.Show("밤 10시 - 주민들이 모두 잠들었다. 집으로!", true);
-                    dialogue.Show("", "밤이 깊었다. 마을 사람들도 모두 잠자리에 들었다.\n이제 집에 가서 잠을 자야 한다.\n<size=80%><color=#566458>머리 위 화살표가 집 침대를 가리켜요. 새벽 " + (b.passOutMinute / 60 - 24) + "시까지 안 자면 길에서 쓰러집니다.</color></size>");
+                    dialogue.Show("", "밤이 깊었다. 마을 사람들도 모두 잠자리에 들었다.\n이제 집에 가서 잠을 자야 한다.\n<size=80%><color=#566458>머리 위 화살표가 집 침대를 가리켜요. 새벽 " + (g.PassOutAt / 60 - 24) + "시까지 안 자면 길에서 쓰러집니다.</color></size>");
                     UpdateGuide();
                     break;
                 case ClockEvent.Late:
                     audioManager.PlaySfx(SfxId.Warning, 0.6f);
-                    toast.Show("자정이 넘었다. 새벽 " + (b.passOutMinute / 60 - 24) + "시 전에 집에 가서 자야 한다!", true);
+                    toast.Show("자정이 넘었다. 새벽 " + (g.PassOutAt / 60 - 24) + "시 전에 집에 가서 자야 한다!", true);
                     break;
                 case ClockEvent.PassOut:
                     if (HoldPassOut()) break;   // 암시장 안에선 버팀
@@ -181,7 +187,8 @@ namespace HorseRanch
         private bool LifeInteract(Interactable it, PlayerController p)
         {
             var g = Game;
-            if (currentArea != "암시장" && g.IsBedtime && BedtimeBlock(it)) return true;   // 암시장은 밤에도 열림
+            if (!NightOpenArea(currentArea) && g.IsBedtime && BedtimeBlock(it)) return true;   // 암시장 · 주점 · 감옥 등은 밤에도 열림
+            if (JailInteract(it)) return true;
             if (UnderworldInteract(it)) return true;
             if (g.IsNight && ClosesAtNight(it.Kind))
             {
@@ -287,8 +294,8 @@ namespace HorseRanch
                 case InteractKind.Door:
                     var dest = map.AreaAt(it.WarpCell);
                     string dn = dest != null ? dest.AreaName : "";
-                    if (dn == "우리 집" || dn == "목장 마을" || dn == "암시장") return false;
-                    if (OfferLockpick(it)) return true;   // 괴도에게 배운 문따기
+                    if (dn == "우리 집" || dn == "목장 마을" || NightOpenArea(dn)) return false;
+                    if (OfferBreakIn(it, dn)) return true;   // 괴도에게 배운 문따기 (은행 · 도박장은 털기)
                     audioManager.PlaySfx(SfxId.Door, 0.4f);
                     dialogue.Show("", "문이 잠겨 있다. 다들 잠든 모양이다.\n<size=80%><color=#566458>밤에는 우리 집에만 들어갈 수 있어요.</color></size>");
                     return true;

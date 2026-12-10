@@ -15,7 +15,7 @@ namespace HorseRanch
             if (State.requests == null) State.requests = new List<RequestData>();
             if (State.records == null) State.records = new List<RaceRecord>();
             if (State.trackRecords == null) State.trackRecords = new List<RaceRecord>();
-            if (State.clock < B.dayStartMinute || State.clock >= B.passOutMinute) State.clock = B.dayStartMinute;
+            if (State.clock < B.dayStartMinute || State.clock >= B.passOutMinute + 180) State.clock = B.dayStartMinute;
             for (int i = 0; i < State.horses.Count; i++)
                 if (State.horses[i].best == null) State.horses[i].best = new float[0];
         }
@@ -46,8 +46,9 @@ namespace HorseRanch
         {
             if (!ClockRunning || realSeconds <= 0f) return ClockEvent.None;
             float before = State.clock;
-            State.clock = Math.Min(State.clock + realSeconds * B.minutesPerSecond, B.passOutMinute);
-            if (Crossed(before, B.passOutMinute)) return ClockEvent.PassOut;
+            int passOut = PassOutAt;   // 순대 · 든든 세트로 늦어짐
+            State.clock = Math.Min(State.clock + realSeconds * B.minutesPerSecond, passOut);
+            if (Crossed(before, passOut)) return ClockEvent.PassOut;
             if (Crossed(before, B.lateMinute)) return ClockEvent.Late;
             if (Crossed(before, B.bedtimeMinute)) return ClockEvent.Bedtime;
             if (Crossed(before, B.closeMinute)) { CloseRaces(); return ClockEvent.Closing; }
@@ -362,6 +363,11 @@ namespace HorseRanch
         public static readonly string[] SlotSymbols = { "체리", "말굽", "종", "BAR", "말", "7" };
 
         /// <summary>판돈을 걸고 릴 3개를 돌린다. 결과 그림은 reels, 돌려받는 금액 반환 (0 = 꽝, -1 = 돈 부족)</summary>
+        /// <summary>지금 쌓인 잭팟</summary>
+        public int SlotJackpot { get { return Math.Max(State.slotJackpot, B.slotJackpotStart); } }
+        /// <summary>마지막으로 돌렸을 때 터진 잭팟 (0 = 안 터짐)</summary>
+        public int LastSlotJackpot { get; private set; }
+
         public int SpinSlot(int bet, int[] reels)
         {
             if (bet <= 0 || State.gold < bet) { RaiseToast("판돈이 부족합니다"); return -1; }
@@ -375,9 +381,20 @@ namespace HorseRanch
                 while (roll >= B.slotWeights[s]) { roll -= B.slotWeights[s]; s++; }
                 reels[r] = s;
             }
+            if (State.slotJackpot < B.slotJackpotStart) State.slotJackpot = B.slotJackpotStart;
+            State.slotJackpot += (int)Math.Ceiling(bet * B.slotJackpotShare);
             int win = SlotPayout(reels, bet);
+            LastSlotJackpot = 0;
+            if (reels[0] == SlotSymbols.Length - 1 && reels[1] == reels[0] && reels[2] == reels[0])
+            {
+                LastSlotJackpot = State.slotJackpot;   // 7 7 7: 잭팟 전부
+                win += State.slotJackpot;
+                AddLog("슬롯머신 잭팟! " + Gold(State.slotJackpot));
+                State.slotJackpot = B.slotJackpotStart;
+            }
             State.gold += win;
             if (win > State.slotBestWin) State.slotBestWin = win;
+            if ((LastSlotJackpot > 0 || win >= bet * 20) && !IsAchieved(AchievementId.Jackpot)) Unlock(AchievementId.Jackpot, null);
             if (win >= bet * 20) AddLog("슬롯머신 대박! " + SlotSymbols[reels[0]] + " 3개로 " + Gold(win) + " 획득");
             RaiseChanged();
             return win;

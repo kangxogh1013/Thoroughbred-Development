@@ -99,10 +99,12 @@ namespace HorseRanch.EditorTools
             ambSrc.playOnAwake = false; ambSrc.loop = true;
             Set(audioManager, "ambienceSource", ambSrc);
             // 순서 = BgmId / SfxId / AmbienceId
-            SetArr(audioManager, "bgmClips", new UnityEngine.Object[] { sounds.bgmTitle, sounds.bgmTown, sounds.bgmRace, sounds.bgmHall, sounds.bgmStadium, sounds.bgmGameOver, sounds.bgmEnding });
-            SetArr(audioManager, "sfxClips", new UnityEngine.Object[] { sounds.click, sounds.coin, sounds.door, sounds.search, sounds.fanfare, sounds.gate, sounds.trash,
+            SetArr(audioManager, "bgmClips", new UnityEngine.Object[] { sounds.bgmTitle, sounds.bgmTown, sounds.bgmRace, sounds.bgmHall, sounds.bgmStadium, sounds.bgmGameOver, sounds.bgmEnding, sounds.bgmJail });
+            var sfxList = new List<UnityEngine.Object> { sounds.click, sounds.coin, sounds.door, sounds.search, sounds.fanfare, sounds.gate, sounds.trash,
                 sounds.cheer, sounds.neigh, sounds.snort, sounds.shout, sounds.boo, sounds.warning,
-                sounds.step, sounds.hoof, sounds.windowOpen, sounds.windowClose, sounds.bell });
+                sounds.step, sounds.hoof, sounds.windowOpen, sounds.windowClose, sounds.bell };
+            if (sounds.extra != null) sfxList.AddRange(sounds.extra);   // 18번부터: 던지기 · 첨벙 · 릴 · 카드 · 컵 · 주사위 · 룰렛 · 사이렌 · 호루라기 · 개 · 철문 · 긁기
+            SetArr(audioManager, "sfxClips", sfxList.ToArray());
             SetArr(audioManager, "cheerVariants", new UnityEngine.Object[] { sounds.cheer2, sounds.cheer3 });
             SetArr(audioManager, "booVariants", new UnityEngine.Object[] { sounds.boo2 });
             SetArr(audioManager, "shoutVariants", new UnityEngine.Object[] { sounds.shout2, sounds.shout3, sounds.shout4 });
@@ -122,6 +124,7 @@ namespace HorseRanch.EditorTools
             canvasGo.AddComponent<GraphicRaycaster>();
             var root = (RectTransform)canvasGo.transform;
             rootUI = canvasGo.AddComponent<GameUI>();
+            SetInt(rootUI, "sceneVersion", GameUI.RequiredSceneVersion);
 
             // 시간대 색 덮개: 가장 먼저 만들어 HUD · 창보다 아래에 그린다 (클릭은 통과)
             var overlay = Img(Stretch(NewRect("NightOverlay", root)), new Color(0f, 0f, 0f, 0f), false, false);
@@ -132,12 +135,12 @@ namespace HorseRanch.EditorTools
             BuildHud(root);
 
             // 기능 창 (WindowId 순서)
-            var windows = new WindowView[14];
+            var windows = new WindowView[15];
             RectTransform c;
             windows[(int)WindowId.Stable] = Window(root, "Stable", "마구간", new Vector2(1720f, 920f), out c); BuildStable(c);
             windows[(int)WindowId.Shop] = Window(root, "Shop", "상점", new Vector2(1720f, 640f), out c); BuildShop(c);
             windows[(int)WindowId.Breed] = Window(root, "Breed", "교배소", new Vector2(1400f, 760f), out c); BuildBreed(c);
-            windows[(int)WindowId.Achievements] = Window(root, "Achievements", "업적", new Vector2(1900f, 620f), out c); BuildAchievements(c);
+            windows[(int)WindowId.Achievements] = Window(root, "Achievements", "업적", new Vector2(1900f, 900f), out c); BuildAchievements(c);
             windows[(int)WindowId.Inventory] = Window(root, "Inventory", "인벤토리", new Vector2(1200f, 800f), out c); BuildInventory(c);
             windows[(int)WindowId.Bet] = Window(root, "Bet", "마권 판매소", new Vector2(1860f, 960f), out c); BuildBet(c);
             windows[(int)WindowId.Exchange] = Window(root, "Exchange", "교환소", new Vector2(1200f, 800f), out c); BuildExchange(c);
@@ -147,7 +150,8 @@ namespace HorseRanch.EditorTools
             windows[(int)WindowId.Market] = Window(root, "Market", "시장", new Vector2(1500f, 900f), out c); BuildMarket(c);
             windows[(int)WindowId.Records] = Window(root, "Records", "기록실", new Vector2(1700f, 900f), out c); BuildRecords(c);
             windows[(int)WindowId.Slot] = Window(root, "Slot", "슬롯머신", new Vector2(1200f, 760f), out c); slotPanel = BuildSlot(c);
-            windows[(int)WindowId.Fishing] = Window(root, "Fishing", "강가 낚시터", new Vector2(1100f, 640f), out c); fishingPanel = BuildFishing(c);
+            windows[(int)WindowId.Fishing] = Window(root, "Fishing", "강가 낚시터", new Vector2(1300f, 800f), out c); fishingPanel = BuildFishing(c);
+            windows[(int)WindowId.Casino] = Window(root, "Casino", "지하 도박장", new Vector2(1500f, 900f), out c); var casinoPanel = BuildCasino(c);
 
             var search = BuildSearch(root);
             var dialogue = BuildDialogue(root);
@@ -185,11 +189,20 @@ namespace HorseRanch.EditorTools
             SetArr(rootUI, "extraBubbles", world.extraBubbles);
             Set(slotPanel.GetComponent<SlotView>(), "audioManager", audioManager);
             Set(fishingPanel.GetComponent<FishingView>(), "audioManager", audioManager);
+            Set(casinoPanel.GetComponent<CasinoView>(), "audioManager", audioManager);
+            Set(rootUI, "casino", casinoPanel.GetComponent<CasinoView>());
             Set(rootUI, "weather", weatherView);
             Set(rootUI, "merchantCamp", world.merchant);
             Set(rootUI, "wildSpot", world.wild);
             Set(rootUI, "hatch", world.hatch);
             SetV2I(rootUI, "blackMarketEntry", world.blackEntry);
+            // 단속 · 감옥 · 숨겨진 문
+            Set(rootUI, "raid", world.raid);
+            Set(rootUI, "hiddenDoor", world.hiddenDoor);
+            SetArr(rootUI, "jailGuards", world.jailGuards);
+            SetV2I(rootUI, "jailCell", world.jailCell);
+            SetV2I(rootUI, "jailCellDoor", world.jailCellDoor);
+            SetV2I(rootUI, "jailExit", world.jailExit);
             // 영상 연출 감독 (오프닝 · 엔딩)
             var director = new GameObject("CinemaDirector").AddComponent<CinemaDirector>();
             director.EditorSetup(cam, follow, cutscene, audioManager, world.memorial, world.player.GetComponent<SpriteRenderer>(), weatherView,
@@ -460,7 +473,7 @@ namespace HorseRanch.EditorTools
         // 경마장
         // =====================================================================
         private static readonly float[] BoardCols = { 46f, -1f, 40f, 90f, 60f, 300f, 70f, 80f, 80f };
-        private static readonly string[] BoardHeads = { "마번", "마명", "성", "최근", "합계", "스탯", "컨디션", "단승", "연승" };
+        private static readonly string[] BoardHeads = { "마번", "마명", "성", "최근", "합계", "핵심 스탯", "컨디션", "단승", "연승" };
 
         private static UIRow[] RaceSelectRow(Transform parent)
         {
@@ -823,18 +836,18 @@ namespace HorseRanch.EditorTools
 
             var grid = NewRect("Grid", panel);
             LE(grid, -1f, -1f, -1f, 1f);
-            NewGrid(grid, new Vector2(296f, 200f), new Vector2(12f, 14f), 6);
-            var cards = new UIRow[12];
-            for (int i = 0; i < 12; i++)
+            NewGrid(grid, new Vector2(296f, 156f), new Vector2(12f, 10f), 6);
+            var cards = new UIRow[RanchConst.AchievementCount];   // 22종 (6칸 x 4줄)
+            for (int i = 0; i < cards.Length; i++)
             {
                 var card = Panel("Ach_" + i, grid, UITheme.Panel);
-                V(card, 6f, 20, 20, 0, 16);
+                V(card, 3f, 16, 16, 0, 10);
                 var strip = Img(NewRect("Strip", card.transform), UITheme.Line, true);
-                LE(strip, -1f, 8f);
-                var t0 = NewText("State", card.transform, "미달성", 15f, Mute, TextAlignmentOptions.MidlineLeft, true); LE(t0, -1f, 26f);
-                var t1 = NewText("Name", card.transform, "업적", 26f, Ink, TextAlignmentOptions.MidlineLeft, true); LE(t1, -1f, 36f);
-                var t2 = NewText("Desc", card.transform, "", 16f, Ink, TextAlignmentOptions.TopLeft); LE(t2, -1f, 48f);
-                var t3 = NewText("Reward", card.transform, "", 15f, UITheme.Accent, TextAlignmentOptions.MidlineLeft, true); LE(t3, -1f, 26f);
+                LE(strip, -1f, 6f);
+                var t0 = NewText("State", card.transform, "미달성", 13f, Mute, TextAlignmentOptions.MidlineLeft, true); LE(t0, -1f, 20f);
+                var t1 = NewText("Name", card.transform, "업적", 21f, Ink, TextAlignmentOptions.MidlineLeft, true); LE(t1, -1f, 28f);
+                var t2 = NewText("Desc", card.transform, "", 14f, Ink, TextAlignmentOptions.TopLeft); LE(t2, -1f, 40f);
+                var t3 = NewText("Reward", card.transform, "", 13f, UITheme.Accent, TextAlignmentOptions.MidlineLeft, true); LE(t3, -1f, 22f);
                 cards[i] = Row(card.gameObject, card, null, new TMP_Text[] { t0, t1, t2, t3 }, new[] { strip });
             }
 
@@ -1091,11 +1104,11 @@ namespace HorseRanch.EditorTools
             }
 
             // 음식 6종
-            var rows = new UIRow[6];
+            var rows = new UIRow[7];   // 분식 7종 / 말 사료 7종 (가게마다 따로 보여 줌)
             for (int i = 0; i < rows.Length; i++)
             {
                 var row = Panel("Food_" + i, panel, UITheme.Panel);
-                LE(row, -1f, 88f);
+                LE(row, -1f, 72f);
                 H(row, 14f, 20, 18, 8, 8);
                 var col = NewRect("Col", row.transform);
                 LE(col, -1f, -1f, 1f);
@@ -1104,10 +1117,10 @@ namespace HorseRanch.EditorTools
                 var d = NewText("Desc", col, "", 15f, Mute, TextAlignmentOptions.TopLeft); LE(d, -1f, 24f);
                 var p = NewText("Price", row.transform, "0G", 21f, UITheme.Accent, TextAlignmentOptions.MidlineRight, true); LE(p, 130f);
                 TextMeshProUGUI bl;
-                var b = Btn("Buy", row.transform, "사기", UITheme.Turf, White, 17f, out bl); LE(b, 200f, 52f);
+                var b = Btn("Buy", row.transform, "사기", UITheme.Turf, White, 17f, out bl); LE(b, 200f, 48f);
                 rows[i] = Row(row.gameObject, row, b, new TMP_Text[] { n, p, d, bl });
             }
-            var note = NewText("Note", panel, "", 15f, Mute, TextAlignmentOptions.TopLeft); LE(note, -1f, 44f);
+            var note = NewText("Note", panel, "", 15f, Mute, TextAlignmentOptions.TopLeft); LE(note, -1f, 44f, 0f, 1f);
 
             Set(view, "prevHorse", prev);
             Set(view, "nextHorse", next);
@@ -1439,9 +1452,10 @@ namespace HorseRanch.EditorTools
             LE(left, -1f, -1f, 1.3f, 1f);
             V(left, 12f);
             var back = Panel("Bobber", left, new Color(0.55f, 0.75f, 0.9f));
-            LE(back.rectTransform, -1f, 220f);
-            var bob = NewText("Text", back.rectTransform, "~ ~ ~", 64f, Ink, TextAlignmentOptions.Center, true);
-            Stretch(bob.rectTransform);
+            LE(back.rectTransform, -1f, 380f);
+            back.gameObject.AddComponent<RectMask2D>();   // 강 풍경(FishingView가 실행 중에 그림)이 밖으로 안 나가게
+            var bob = NewText("Text", back.rectTransform, "", 40f, Ink, TextAlignmentOptions.Center, true);
+            Place(bob.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -8f), new Vector2(0f, 60f));
             var state = NewText("State", left, "", 26f, Ink, TextAlignmentOptions.Center, true);
             LE(state, -1f, 70f);
             TextMeshProUGUI castL, sellL;
@@ -1519,6 +1533,72 @@ namespace HorseRanch.EditorTools
             Set(view, "spinLabel", sl);
             Set(view, "resultText", result);
             Set(view, "payTableText", pay);
+            return panel.gameObject;
+        }
+
+        /// <summary>
+        /// 지하 도박장 테이블 창: 왼쪽 = 테이블(무대) + 결과 + 판돈 3개 + 행동 버튼 5개, 오른쪽 = 소지금 · 규칙.
+        /// 무대 위 소품(주사위 · 카드 · 휠 · 컵 · 달팽이)은 CasinoView가 게임마다 만든다.
+        /// </summary>
+        private static GameObject BuildCasino(RectTransform content)
+        {
+            var panel = Stretch(NewRect("Panel_Casino", content));
+            H(panel, 18f, 0, 0, 0, 0, TextAnchor.UpperLeft);
+            var view = panel.gameObject.AddComponent<CasinoView>();
+            WireView(view);
+
+            var left = NewRect("Table", panel);
+            LE(left, -1f, -1f, 1f, 1f);
+            V(left, 12f);
+            var stage = Panel("Stage", left, new Color(0.1f, 0.4f, 0.28f));
+            LE(stage.rectTransform, -1f, 520f, 1f, 1f);
+            stage.gameObject.AddComponent<RectMask2D>();   // 들어 올린 컵 · 카드가 테이블 밖으로 안 삐져나오게
+            var result = NewText("Result", left, "", 24f, Ink, TextAlignmentOptions.Center, true);
+            LE(result, -1f, 72f);
+            var bets = NewRect("Bets", left);
+            LE(bets, -1f, 56f);
+            H(bets, 12f, 0, 0, 0, 0, TextAnchor.MiddleCenter);
+            var betButtons = new Button[3];
+            var betLabels = new TMP_Text[3];
+            for (int i = 0; i < 3; i++)
+            {
+                TextMeshProUGUI bl;
+                betButtons[i] = Btn("Bet" + i, bets, "판돈", UITheme.Panel2, Ink, 20f, out bl);
+                LE(betButtons[i], -1f, -1f, 1f, 1f);
+                betLabels[i] = bl;
+            }
+            var acts = NewRect("Actions", left);
+            LE(acts, -1f, 66f);
+            H(acts, 10f, 0, 0, 0, 0, TextAnchor.MiddleCenter);
+            var actionButtons = new Button[5];
+            var actionLabels = new TMP_Text[5];
+            for (int i = 0; i < 5; i++)
+            {
+                TextMeshProUGUI al;
+                actionButtons[i] = Btn("Action" + i, acts, "", UITheme.Turf, White, 21f, out al);
+                LE(actionButtons[i], -1f, -1f, 1f, 1f);
+                actionLabels[i] = al;
+            }
+
+            var right = Panel("Info", panel, UITheme.Panel).rectTransform;
+            LE(right, 380f, -1f, 0f, 1f);
+            V(right, 14f, 22, 22, 18, 18);
+            var gold = NewText("Gold", right, "", 24f, Ink, TextAlignmentOptions.TopLeft);
+            LE(gold, -1f, 76f);
+            var rules = NewText("Rules", right, "", 19f, Ink, TextAlignmentOptions.TopLeft);
+            rules.lineSpacing = 6f;
+            LE(rules, -1f, -1f, 1f, 1f);
+
+            Set(view, "stage", stage.rectTransform);
+            Set(view, "stageBack", stage);
+            Set(view, "resultText", result);
+            Set(view, "rulesText", rules);
+            Set(view, "goldText", gold);
+            Set(view, "font", UIFactory.DefaultFont);
+            SetArr(view, "betButtons", betButtons);
+            SetArr(view, "betLabels", betLabels);
+            SetArr(view, "actionButtons", actionButtons);
+            SetArr(view, "actionLabels", actionLabels);
             return panel.gameObject;
         }
 

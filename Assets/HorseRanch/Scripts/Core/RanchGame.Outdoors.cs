@@ -142,7 +142,7 @@ namespace HorseRanch
         public int FishValue(int kind) { return FishPrice[kind]; }
 
         /// <summary>한 번 던지기: 시간이 흐른다 (가게처럼 창이 열려 있으면 시계가 멈추므로 여기서 직접)</summary>
-        public void SpendFishingTime() { State.clock = Math.Min(State.clock + B.fishingMinutes, B.passOutMinute - 1); }
+        public void SpendFishingTime() { State.clock = Math.Min(State.clock + FishingMinutesToday, PassOutAt - 1); }
 
         /// <summary>입질에 맞춰 당겼을 때: 잡은 물고기 종류 (비가 오면 메기 · 송어가 잘 잡힘)</summary>
         public int CatchFish(int seedSalt)
@@ -157,6 +157,7 @@ namespace HorseRanch
             while (roll >= w[kind]) { roll -= w[kind]; kind++; }
             State.fish[kind]++;
             State.fishCaught++;
+            CheckActivityFeats();
             if (kind == FishNames.Length - 1) AddLog("강가에서 황금 잉어를 낚았다!");
             RaiseChanged();
             return kind;
@@ -167,7 +168,7 @@ namespace HorseRanch
             EnsureOutdoorState();
             int v = 0;
             for (int i = 0; i < State.fish.Length; i++) v += State.fish[i] * FishPrice[i];
-            return v;
+            return (int)(v * FishPriceMul);   // 어묵 커피 조합이면 +30%
         }
 
         /// <summary>잡은 물고기 모두 팔기 (장화는 버림). 받은 금액</summary>
@@ -237,6 +238,7 @@ namespace HorseRanch
             h.condition = 60f; h.bond = 1;
             State.horses.Add(h);
             State.wildTamed++;
+            if (!IsAchieved(AchievementId.WildTamer)) Unlock(AchievementId.WildTamer, null);
             AddLog("야생마를 길들여 「" + h.name + "」(이)라 이름 붙였다.");
             message = "야생마가 고개를 숙이고 손에 코를 비볐다. 길들이기 성공!\n「" + h.name + "」(이)라고 이름 붙이고 목장으로 데려왔다. (능력 총합 " + (int)h.Total + ")";
             RaiseChanged();

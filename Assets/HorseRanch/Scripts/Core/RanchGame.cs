@@ -45,6 +45,7 @@ namespace HorseRanch
             for (int i = 0; i < RanchConst.StatCount; i++) h.stats[i] = B.startStat;
             h.name = "새싹";
             State.horses.Add(h);
+            State.starterHorseId = h.id;
             markets.Clear();
             GenerateDay();
             EnsureTownState();
@@ -80,6 +81,7 @@ namespace HorseRanch
             EnsureLifeState();
             EnsureOutdoorState();
             State.ridingId = 0;   // 불러오면 말에서 내린 상태로 시작
+            if (State.starterHorseId == 0 && State.horses.Count > 0) State.starterHorseId = State.horses[0].id;   // 구버전 세이브: 가장 먼저 있던 말
             if (State.requests.Count == 0) RefreshRequests();
             // 스토리 이전 버전 세이브: 튜토리얼은 건너뛴 것으로
             if (!State.introSeen && State.day > 1) { State.introSeen = true; State.tutorialStep = (int)TutorialStep.Done; }
@@ -222,6 +224,7 @@ namespace HorseRanch
             AdvanceTutorial(TutorialStep.Sleep);
             CollectDebt();
             if (IsOver) return;
+            ChargeLoan();
             RaiseChanged();
 
             if (eventHorse != 0 && Data.events.Length > 0 && TrainingEventTriggered != null)
@@ -480,6 +483,22 @@ namespace HorseRanch
             return true;
         }
 
+        /// <summary>튜토리얼에서 받은 첫 말인지 (팔 수 없음)</summary>
+        public bool IsStarter(HorseData h) { return h != null && h.id == State.starterHorseId; }
+
+        /// <summary>황금 마구 벗기기: 스탯 +1을 되돌리고 마구는 다시 가방으로</summary>
+        public bool RemoveGoldenTack(int horseId)
+        {
+            var h = FindHorse(horseId);
+            if (h == null || !h.tack) return false;
+            h.tack = false;
+            State.goldenTack++;
+            for (int i = 0; i < h.stats.Length; i++) h.stats[i] = Math.Max(1f, h.stats[i] - 1f);
+            RaiseToast(h.name + " 황금 마구를 벗겼습니다 (다른 말에게 다시 장착 가능)");
+            RaiseChanged();
+            return true;
+        }
+
         public bool UseGoldenTack(int horseId)
         {
             var h = FindHorse(horseId);
@@ -551,6 +570,7 @@ namespace HorseRanch
         {
             var h = FindHorse(horseId);
             if (h == null) return false;
+            if (IsStarter(h)) { RaiseToast("아버지 목장에서 처음 함께한 「" + h.name + "」은(는) 팔 수 없습니다"); return false; }
             if (h.IsTraining || IsEnteredAnywhere(h.id)) { RaiseToast("훈련 중이거나 출전 등록된 말은 팔 수 없습니다"); return false; }
             int price = SellPrice(h);
             State.gold += price;
@@ -904,7 +924,12 @@ namespace HorseRanch
             for (int i = 0; i < run.Count; i++) { replay.names[i] = run[i].name; replay.coats[i] = run[i].coat; }
 
             RaiseChanged();
-            if (watched) { AdvanceTutorial(TutorialStep.Watch); if (RaceFinished != null) RaceFinished(replay); }
+            if (watched)
+            {
+                // 튜토리얼: 오늘 경주 두 개(단거리 · 장거리)를 모두 봐야 다음 단계로
+                if (Tutorial != TutorialStep.Watch || State.races.TrueForAll(r => r.done)) AdvanceTutorial(TutorialStep.Watch);
+                if (RaceFinished != null) RaceFinished(replay);
+            }
             else if (RaceAutoRun != null) RaceAutoRun(raceIndex, result);
             if (justCleared && GameCleared != null) GameCleared();
             CheckBankrupt();
@@ -986,6 +1011,7 @@ namespace HorseRanch
         public string AskMaster()
         {
             if (!IsAchieved(AchievementId.HiddenMaster)) Unlock(AchievementId.HiddenMaster, null);
+            MetHidden(1);
             if (State.masterDay != State.day)
             {
                 State.masterDay = State.day;
@@ -1039,6 +1065,9 @@ namespace HorseRanch
                     State.discount = true;
                     for (int i = 0; i < State.lots.Count; i++) if (!State.lots[i].sold) State.lots[i].price = LotPrice;
                     break;
+                case AchievementId.Pickpocket: State.luck += 5; break;          // 행운 영구 상승
+                case AchievementId.HiddenPeople: State.luck += 10; break;
+                case AchievementId.UnderLoser: State.luck += 5; break;
                 case AchievementId.HorseCollector:
                     var h = MakeHorse(true);
                     h.name = "명문혈통 " + h.name;
