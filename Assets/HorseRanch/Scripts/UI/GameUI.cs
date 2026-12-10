@@ -99,6 +99,7 @@ namespace HorseRanch
             }
         }
         private int lastBusyFrame = -10;
+        private int pendingDemoGrant;   // 튜토리얼 완료 지원금 안내 (화면이 한가해지면 표시)
         /// <summary>커피 효과: Shift 없이도 달리기 속도</summary>
         public bool FastWalk { get { return Game != null && Game.HasCoffee; } }
         private RanchGame Game { get { return runner.Game; } }
@@ -326,6 +327,11 @@ namespace HorseRanch
             guideTimer -= Time.deltaTime;
             if (guideTimer <= 0f) { guideTimer = 0.2f; UpdateGuide(); }
             if (pendingEnding && !IsBusy) { pendingEnding = false; PlayEnding(); return; }
+            if (pendingDemoGrant > 0 && !IsBusy)
+            {
+                int grant = pendingDemoGrant; pendingDemoGrant = 0;
+                dialogue.Show("데모 버전 지원금", "튜토리얼을 끝까지 마치셨네요! 수고하셨어요.\n<b>데모 버전 지원금 " + grant.ToString("N0") + "G</b>를 드립니다.\n<size=80%><color=#566458>말을 사고 훈련시키는 데 보태 쓰세요. 지원금은 한 번만 받을 수 있어요.</color></size>");
+            }
             if (cutscene.IsOpen || inEnding) { busyFrame = Time.frameCount; return; }
             if (modal.IsOpen || race.IsPlaying || IsFading || dialogue.IsOpen || search.IsOpen || title.IsOpen || settings.IsOpen) { busyFrame = Time.frameCount; return; }
 
@@ -460,6 +466,12 @@ namespace HorseRanch
             if (step == TutorialStep.Done)
             {
                 toast.Show("튜토리얼 완료! 이제 " + Game.Data.races[Game.StoryRace].displayName + " 그랑프리 우승을 노려 보세요", true);
+                if (Game.LastDemoGrant > 0)
+                {
+                    audioManager.PlaySfx(SfxId.Coin);
+                    audioManager.PlaySfx(SfxId.Fanfare, 0.6f);
+                    pendingDemoGrant = Game.LastDemoGrant;   // 잠에서 깨는 연출이 끝난 뒤 안내
+                }
                 return;
             }
             toast.Show("다음 목표: " + StoryText.Goal(Game), true);

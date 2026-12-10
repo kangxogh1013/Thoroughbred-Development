@@ -205,8 +205,23 @@ namespace HorseRanch
         {
             if (State.tutorialStep != (int)step) return;
             State.tutorialStep++;
+            if (Tutorial == TutorialStep.Done) GiveDemoGrant();
             if (TutorialChanged != null) TutorialChanged(Tutorial);
             RaiseChanged();
+        }
+
+        /// <summary>튜토리얼을 끝까지 마쳤을 때 한 번만: 데모 버전 지원금</summary>
+        public int LastDemoGrant { get; private set; }
+
+        void GiveDemoGrant()
+        {
+            LastDemoGrant = 0;
+            if (State.demoGrantGiven || B.demoGrant <= 0) return;
+            State.demoGrantGiven = true;
+            State.gold += B.demoGrant;
+            LastDemoGrant = B.demoGrant;
+            AddLog("데모 버전 지원금 " + Gold(B.demoGrant) + "을 받았다.");
+            RaiseToast("데모 버전 지원금 +" + Gold(B.demoGrant));
         }
 
         /// <summary>튜토리얼 마권 단계: 오늘 경주 중 마권을 산 경주 수</summary>

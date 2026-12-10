@@ -163,6 +163,7 @@ namespace HorseRanch
 
         [Header("튜토리얼")]
         [Tooltip("첫 마권 무료 한도 (이 금액까지 공짜)")] public int freeBetMax = 1000;
+        [Tooltip("튜토리얼을 끝까지 마치면 주는 데모 버전 지원금 (건너뛰면 없음)")] public int demoGrant = 50000;
 
         [Header("목장 시설 (레벨 1~3 가격)")]
         public int[] facilityPrices = { 15000, 30000, 60000 };
@@ -521,6 +522,7 @@ namespace HorseRanch
         [Tooltip("암시장에서 연속으로 밤을 새운 횟수 (2번이면 경비대 단속)")] public int blackNights;
         [Tooltip("새벽 2시를 암시장에서 맞아 밤샘 중 (아침 6시까지 시간이 계속 흐름)")] public bool stayingUp;
         [Tooltip("튜토리얼 단계 번호 체계 (2 = 은행 · 마권 2장 · 교환소 순서)")] public int tutorialVersion;
+        [Tooltip("데모 버전 지원금을 이미 받았는지 (한 번만)")] public bool demoGrantGiven;
         public int deadCount;
         public bool[] specialists = new bool[RanchConst.StatCount];
         public int[] achievementDays = new int[RanchConst.AchievementCount]; // 0 = 미달성
