@@ -25,15 +25,8 @@ namespace HorseRanch.EditorTools
         public static void BuildAll()
         {
             if (!NotPlaying()) return;
-            HorseRanchPaths.EnsureFolders();
-            if (!HorseRanchSceneBuilder.EnsureTmpEssentials()) return; // TMP 리소스 가져온 뒤 다시 실행
-
-            var db = HorseRanchDataBuilder.Build(false);
-            var art = HorseRanchArtBuilder.BuildSprites();
-            var font = HorseRanchArtBuilder.EnsureKoreanFont(true);
-            HorseRanchSoundBuilder.Build();   // 배경음 3곡 + 효과음 7종 (WAV)
-            HorseRanchTitleArt.Build();       // 타이틀 배경 그림
-            HorseRanchSceneBuilder.Build(db, art, font);
+            UnityEngine.Object font;
+            if (!BuildAllCore(out font)) return;
 
             EditorUtility.DisplayDialog("질주마 목장",
                 "자동 생성이 끝났습니다.\n\n" +
@@ -41,6 +34,22 @@ namespace HorseRanch.EditorTools
                 "· 데이터: " + HorseRanchPaths.Data + "\n" +
                 (font == null ? "\n주의: 한글 폰트가 없어 글자가 네모로 보일 수 있습니다.\n  Tools > HorseRanch > 3. 한글 폰트 설정 후 다시 생성하세요.\n" : "") +
                 "\nPlay > 타이틀 화면에서 새 게임/이어하기. 게임 중 Esc = 메뉴(설정·타이틀로).", "확인");
+        }
+
+        /// <summary>전체 자동 생성 (완료 창 없이). 빌드 스크립트에서도 쓴다. 성공 여부</summary>
+        public static bool BuildAllCore(out UnityEngine.Object font)
+        {
+            font = null;
+            HorseRanchPaths.EnsureFolders();
+            if (!HorseRanchSceneBuilder.EnsureTmpEssentials()) return false; // TMP 리소스 가져온 뒤 다시 실행
+            var db = HorseRanchDataBuilder.Build(false);
+            var art = HorseRanchArtBuilder.BuildSprites();
+            var f = HorseRanchArtBuilder.EnsureKoreanFont(true);
+            font = f;
+            HorseRanchSoundBuilder.Build();   // 배경음 + 효과음 (WAV)
+            HorseRanchTitleArt.Build();       // 타이틀 배경 그림
+            HorseRanchSceneBuilder.Build(db, art, f);
+            return true;
         }
 
         [MenuItem(Menu + "1. 데이터 에셋 생성 (ScriptableObject)", false, 20)]

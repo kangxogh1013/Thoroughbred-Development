@@ -1,0 +1,5 @@
+﻿질주마 목장 Windows 빌드 2026-12-10 21:47:04
+- 씬: Assets/HorseRanch/Scenes/HorseRanch.unity (버전 51)
+- 출력: C:\Users\강태호\Desktop\Build\HorseRanch.exe
+- 결과: Succeeded, 크기 169.8MB, 시간 76초, 오류 0, 경고 1
+성공

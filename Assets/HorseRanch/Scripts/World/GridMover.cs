@@ -38,6 +38,14 @@ namespace HorseRanch
 
         public static Vector3 CellToWorld(Vector2Int c) { return new Vector3(c.x + 0.5f, c.y + 0.1f, 0f); }
 
+        // 게임 실행 중에도 쓰는 값 (빌드에서도 있어야 하므로 UNITY_EDITOR 밖)
+        /// <summary>처음 서 있던 칸 (다음 날 NPC를 제자리로 돌려놓을 때)</summary>
+        public Vector2Int StartCell { get { return startCell; } }
+        public Vector2Int StartFacing { get { return startFacing; } }
+
+        /// <summary>방향(0 아래, 1 왼쪽, 2 오른쪽, 3 위) · 프레임(0 서기, 1·2 걷기) 그림. 말 탄 모습은 옆모습을 쓴다</summary>
+        public Sprite Frame(int dir, int frame) { return frames != null ? frames[dir * 3 + frame] : null; }
+
 #if UNITY_EDITOR
         public void EditorSetup(WorldMap m, SpriteRenderer sr, CharacterLook l, Vector2Int start, Vector2Int face, float walk)
         {
@@ -45,12 +53,6 @@ namespace HorseRanch
         }
 
         public Vector2Int EditorStartCell { get { return startCell; } }
-        /// <summary>처음 서 있던 칸 (다음 날 NPC를 제자리로 돌려놓을 때)</summary>
-        public Vector2Int StartCell { get { return startCell; } }
-        public Vector2Int StartFacing { get { return startFacing; } }
-
-        /// <summary>방향(0 아래, 1 왼쪽, 2 오른쪽, 3 위) · 프레임(0 서기, 1·2 걷기) 그림. 말 탄 모습은 옆모습을 쓴다</summary>
-        public Sprite Frame(int dir, int frame) { return frames != null ? frames[dir * 3 + frame] : null; }
         /// <summary>빌더 검증: 막힌 칸(물·건물)에 놓인 NPC를 옮길 때</summary>
         public void EditorMoveStart(Vector2Int c) { startCell = c; transform.position = CellToWorld(c); }
 #endif

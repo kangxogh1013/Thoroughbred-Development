@@ -21,6 +21,7 @@ namespace HorseRanch.EditorTools
         private static void Check()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling) return;
+            if (System.IO.File.Exists(HorseRanchBuild.RequestPath)) return;   // 빌드 요청이 있으면 빌드 스크립트가 알아서 생성
             var ui = Object.FindFirstObjectByType<GameUI>();
             if (ui == null || ui.SceneVersion >= GameUI.RequiredSceneVersion) return;
             if (EditorPrefs.GetInt(SkipKey, 0) == GameUI.RequiredSceneVersion) return;   // 이 버전은 "나중에"를 고름
