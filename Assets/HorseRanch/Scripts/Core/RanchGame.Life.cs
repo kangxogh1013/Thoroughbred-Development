@@ -15,7 +15,7 @@ namespace HorseRanch
             if (State.requests == null) State.requests = new List<RequestData>();
             if (State.records == null) State.records = new List<RaceRecord>();
             if (State.trackRecords == null) State.trackRecords = new List<RaceRecord>();
-            if (State.clock < B.dayStartMinute || State.clock >= B.passOutMinute + 180) State.clock = B.dayStartMinute;
+            if (State.clock < B.dayStartMinute || State.clock >= B.dayStartMinute + 1440) State.clock = B.dayStartMinute;
             for (int i = 0; i < State.horses.Count; i++)
                 if (State.horses[i].best == null) State.horses[i].best = new float[0];
         }
@@ -47,14 +47,26 @@ namespace HorseRanch
             if (!ClockRunning || realSeconds <= 0f) return ClockEvent.None;
             float before = State.clock;
             int passOut = PassOutAt;   // 순대 · 든든 세트로 늦어짐
-            State.clock = Math.Min(State.clock + realSeconds * B.minutesPerSecond, passOut);
-            if (Crossed(before, passOut)) return ClockEvent.PassOut;
+            // 밤샘 중(암시장에서 새벽 2시를 맞음)이면 아침 6시까지 계속 흐르고, 아니면 새벽 2시에서 멈춤(기절)
+            int limit = State.stayingUp ? DawnMinute : passOut;
+            State.clock = Math.Min(State.clock + realSeconds * B.minutesPerSecond, limit);
+            if (State.stayingUp) { if (State.clock >= DawnMinute) return ClockEvent.Dawn; }
+            else if (Crossed(before, passOut)) return ClockEvent.PassOut;
             if (Crossed(before, B.lateMinute)) return ClockEvent.Late;
             if (Crossed(before, B.bedtimeMinute)) return ClockEvent.Bedtime;
             if (Crossed(before, B.closeMinute)) { CloseRaces(); return ClockEvent.Closing; }
             if (Crossed(before, B.eveningMinute)) return ClockEvent.Evening;
             return ClockEvent.None;
         }
+
+        /// <summary>밤샘 끝: 다음 날 아침 6시 (분)</summary>
+        public int DawnMinute { get { return B.dayStartMinute + 1440; } }
+
+        /// <summary>오늘 시계가 갈 수 있는 끝 (밤샘 중이면 아침 6시 직전, 아니면 기절 직전)</summary>
+        public int ClockLimit { get { return (State.stayingUp ? DawnMinute : PassOutAt) - 1; } }
+
+        /// <summary>새벽 2시를 암시장에서 맞음: 쓰러지지 않고 아침까지 버팀</summary>
+        public void BeginAllNighter() { State.stayingUp = true; AddLog("암시장에서 밤을 새우기 시작했다."); }
 
         bool Crossed(float before, int mark) { return before < mark && State.clock >= mark; }
 

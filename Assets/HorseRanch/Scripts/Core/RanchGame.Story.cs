@@ -209,6 +209,44 @@ namespace HorseRanch
             RaiseChanged();
         }
 
+        /// <summary>튜토리얼 마권 단계: 오늘 경주 중 마권을 산 경주 수</summary>
+        public int TutorialBetsBought
+        {
+            get
+            {
+                int n = 0;
+                for (int r = 0; r < State.races.Count; r++)
+                    if (State.tickets.Exists(t => t.day == State.day && t.raceIndex == r)) n++;
+                return n;
+            }
+        }
+
+        /// <summary>교환소 단계: 결과가 나온 마권(적중 · 꽝)이 하나도 안 남았으면 다음 단계로</summary>
+        public void CheckTutorialRedeem()
+        {
+            if (Tutorial != TutorialStep.Redeem) return;
+            if (CountTickets(TicketStatus.Won) == 0 && CountTickets(TicketStatus.Lost) == 0) AdvanceTutorial(TutorialStep.Redeem);
+        }
+
+        /// <summary>도박장을 나서는 단계: 시계를 밤 10시로 돌리고 다음 단계로</summary>
+        public void TutorialNightFall()
+        {
+            if (Tutorial != TutorialStep.LeaveHall) return;
+            State.clock = Math.Max(State.clock, B.bedtimeMinute);
+            AdvanceTutorial(TutorialStep.LeaveHall);
+        }
+
+        /// <summary>예전 튜토리얼(마구간 · 훈련 · 상점 · 시장 포함 10단계) 세이브를 새 7단계로 옮김</summary>
+        void MigrateTutorial()
+        {
+            if (State.tutorialVersion >= 2) return;
+            State.tutorialVersion = 2;
+            int old = State.tutorialStep;
+            // 예전: 0 엄마, 1~4 마구간/훈련/상점/시장, 5 마권, 6 관람, 7 은행, 8 잠, 9 완료
+            int[] map = { 0, 1, 1, 1, 1, 2, 3, 4, 6, 7 };
+            State.tutorialStep = old >= 0 && old < map.Length ? map[old] : (int)TutorialStep.Done;
+        }
+
         public void SkipTutorial()
         {
             State.tutorialStep = (int)TutorialStep.Done;

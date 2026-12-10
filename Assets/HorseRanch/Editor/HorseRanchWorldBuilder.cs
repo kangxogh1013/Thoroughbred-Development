@@ -90,6 +90,8 @@ namespace HorseRanch.EditorTools
 
             // 공용 소품 스프라이트
             props["tree"] = Tree("prop_tree");
+            for (int v = 0; v < 3; v++) props["grass" + v] = GrassTuft("prop_grass" + v, v);
+            props["shadow_strip"] = ShadowStrip("fx_shadow_strip");
             props["lamp"] = Lamp("prop_lamp");
             props["glow"] = Glow("fx_glow", 64);
             props["slot"] = SlotMachine("prop_slot");
@@ -402,7 +404,7 @@ namespace HorseRanch.EditorTools
                 "도둑은 훔치고 나면 꼭 달아나. 뛰면 따라잡을 수 있지. 붙잡으면 경비대가 현상금을 준다네.",
                 "암시장 약은 말을 빠르게 하지. 대신 심장이 버틸지는 몰라.");
             RoadLamps(a, 8f);
-            result.spawn = G(a, 8, 39);
+            result.spawn = HomeO + new Vector2Int(3, 5);   // 새 게임은 집 안(침대 옆)에서 시작
             Finish(a);
         }
 
@@ -612,6 +614,7 @@ namespace HorseRanch.EditorTools
                 horses[i] = h.AddComponent<SpriteRenderer>();
                 horses[i].sprite = horseArt.gallopA;
                 horses[i].sortingOrder = YSort.Order(6.5f);
+                HorseShadow(h);
                 plates[i] = Sign(a.root, "빈 칸", new Vector3(a.o.x + 3f + i * 2f, 5.5f, 0f), 1.9f, YSort.Order(5f), 2.4f);
             }
             // 칸마다 상호작용: 내 말 쓰다듬기 · 이름 바꾸기 · 타고 나가기 (아래 줄에서 위를 보고 E)
@@ -684,7 +687,7 @@ namespace HorseRanch.EditorTools
             // --- 시장 거리: 가운데 길 + 양옆 가게 ---
             Fill(a, 11, 1, 16, a.h - 3, 'r');
             Color32[] stripes = { C(70, 40, 90), C(90, 40, 40), C(40, 90, 70), C(40, 70, 90), C(90, 80, 30), C(30, 30, 40) };
-            int[] sx = { 3, 19 }; int[] sy = { 24, 16, 8 };
+            int[] sx = { 3, 19 }; int[] sy = { 26, 20, 9 };   // 가운데(y15~17) 도박장 통로를 가게가 막지 않게 위아래로 비움
             for (int k = 0; k < RanchGame.BlackStallCount; k++)
             {
                 int x = sx[k % 2], y = sy[k / 2];
@@ -1059,6 +1062,7 @@ namespace HorseRanch.EditorTools
             var sr = go.AddComponent<SpriteRenderer>();
             sr.sprite = horseArt.gallopA;
             sr.color = new Color(0.78f, 0.78f, 0.8f);         // 늙은 회색 말
+            HorseShadow(go);
             sr.sortingOrder = YSort.Order(9f);
             BlockRect(a, 11, 9, 12, 9);
             Interact(a, "Thunder", InteractKind.Thunder, "회색 말", null, Cells(a, 11, 9, 12, 9), false, Vector2Int.zero, Vector2Int.zero);
@@ -1143,6 +1147,7 @@ namespace HorseRanch.EditorTools
             var sr = go.AddComponent<SpriteRenderer>();
             sr.sprite = horseArt.gallopA;
             sr.sortingOrder = YSort.Order(8f);
+            HorseShadow(go);
             // 말 자리는 지형으로 막지 않고, 말이 있는 날만 실행 중에 막는다 (놓친 뒤엔 지나갈 수 있음)
             Interact(a, "WildHorse", InteractKind.WildHorse, "야생마", null, Cells(a, 13, 8, 16, 8), false, Vector2Int.zero, Vector2Int.zero);
             var spot = go.AddComponent<WildHorseSpot>();
@@ -1337,6 +1342,7 @@ namespace HorseRanch.EditorTools
         static void Finish(Area a)
         {
             FixNpcStarts(a);
+            if (GrassAreas.Contains(a.name)) ScatterGrass(a);
             builtAreas.Add(a);
             var sprite = BakeGround("ground_" + areas.Count, a.tiles);
             var sr = PlaceSprite(a.root, "Ground", sprite, new Vector3(a.o.x, a.o.y, 0f), 0f);
@@ -1381,6 +1387,10 @@ namespace HorseRanch.EditorTools
             Sprite nightSprite;
             var s = Facade(id, w, h, doorX, roof, wall, trim, out nightSprite);
             var bsr = PlaceSprite(a.root, id, s, new Vector3(a.o.x + x0, a.o.y + y0, 0f), a.o.y + y0);
+            // 건물 발밑 그림자 띠 (땅 위, 건물 아래쪽으로 반 칸)
+            var shade = PlaceSprite(a.root, id + "_Shadow", props["shadow_strip"], new Vector3(a.o.x + x0 + 0.15f, a.o.y + y0 + 0.05f, 0f), a.o.y + y0);
+            shade.transform.localScale = new Vector3(w, 0.9f, 1f);
+            shade.sortingOrder = YSort.GroundOrder + 5;
             // 밤에 켜지는 창문 · 전구 (건물 바로 위, 앞을 지나는 사람보다는 아래)
             var nsr = PlaceSprite(a.root, id + "_Night", nightSprite, new Vector3(a.o.x + x0, a.o.y + y0, 0f), a.o.y + y0);
             nsr.sortingOrder = bsr.sortingOrder + 1;
@@ -1417,6 +1427,50 @@ namespace HorseRanch.EditorTools
             head.color = new Color(1f, 0.92f, 0.65f, 0.95f);
             head.sortingOrder = 30610;
             nightGlows.Add(pool); nightGlows.Add(head);
+        }
+
+        // 빈 풀밭에 풀 덤불을 뿌리는 바깥 구역
+        static readonly HashSet<string> GrassAreas = new HashSet<string> { "목장 마을", "깊은 숲", "야생마 초원", "숨은 오두막" };
+
+        /// <summary>
+        /// 빈 풀밭('g' 칸)에 풀 덤불을 듬성듬성 배치 (지나갈 수 있음).
+        /// 길 · 막힌 칸 · 상호작용 주변 · 건물 앞은 피하고, 군데군데 뭉쳐서 자연스럽게
+        /// </summary>
+        static void ScatterGrass(Area a)
+        {
+            var near = new HashSet<Vector2Int>();
+            foreach (var b in a.buildings)
+                for (int x = b.rect.xMin - 1; x <= b.rect.xMax; x++) for (int y = b.rect.yMin - 2; y <= b.rect.yMax; y++) near.Add(new Vector2Int(x, y));
+            for (int y = 1; y < a.h - 1; y++)
+                for (int x = 1; x < a.w - 1; x++)
+                {
+                    if (a.tiles[x, y] != 'g' || a.block[x, y]) continue;
+                    var c = new Vector2Int(x, y);
+                    if (a.reserved.Contains(c) || near.Contains(c)) continue;
+                    bool roadSide = false;   // 길 바로 옆은 비워 둠
+                    for (int d = 0; d < 4 && !roadSide; d++)
+                    {
+                        int nx = x + (d == 0 ? 1 : d == 1 ? -1 : 0), ny = y + (d == 2 ? 1 : d == 3 ? -1 : 0);
+                        roadSide = a.tiles[nx, ny] == 'r' || a.tiles[nx, ny] == 'p';
+                    }
+                    if (roadSide) continue;
+                    float patch = Hash01(x / 5, y / 5, 71) > 0.55f ? 0.22f : 0.05f;   // 뭉친 곳은 빽빽하게
+                    if (Hash01(x, y, 13) >= patch) continue;
+                    int v = (int)(Hash01(x, y, 29) * 3f) % 3;
+                    float jx = (Hash01(x, y, 41) - 0.5f) * 0.5f, jy = Hash01(x, y, 53) * 0.4f;
+                    Prop(a, "Grass", props["grass" + v], x + 0.5f + jx, y + jy, false);
+                }
+        }
+
+        static float Hash01(int x, int y, int salt)
+        {
+            unchecked
+            {
+                uint h = (uint)(x * 374761393 + y * 668265263 + salt * 2147483647);
+                h = (h ^ (h >> 13)) * 1274126177u;
+                h ^= h >> 16;
+                return (h & 0xFFFFFF) / (float)0x1000000;
+            }
         }
 
         /// <summary>길 옆 풀밭에 일정 간격으로 가로등 자동 배치 (문 앞 · 상호작용 주변 · 건물 바로 앞은 피함)</summary>
@@ -1519,6 +1573,7 @@ namespace HorseRanch.EditorTools
             var sr = go.AddComponent<SpriteRenderer>();
             var mover = go.AddComponent<GridMover>();
             mover.EditorSetup(map, sr, look, cell, face, walk);
+            go.AddComponent<CharacterShadow>();   // 발밑 그림자 (플레이어 · 주민 · 경비 모두)
             return mover;
         }
 
@@ -1545,6 +1600,12 @@ namespace HorseRanch.EditorTools
             return npc;
         }
 
+        /// <summary>말 그림자: 말 스프라이트는 가운데 기준이라 발 위치를 아래로 보정</summary>
+        static void HorseShadow(GameObject horse)
+        {
+            horse.AddComponent<CharacterShadow>().EditorSetup(new Vector2(2.4f, 1.6f), new Vector2(0f, -0.58f));
+        }
+
         static void AddPaddockHorses(Rect area)
         {
             var go = new GameObject("PaddockHorses");
@@ -1558,6 +1619,7 @@ namespace HorseRanch.EditorTools
                 h.transform.localScale = new Vector3(0.85f, 0.85f, 1f);
                 list[i] = h.AddComponent<SpriteRenderer>();
                 list[i].sprite = horseArt.gallopA;
+                HorseShadow(h);
             }
             var ph = go.AddComponent<PaddockHorses>();
             ph.EditorSetup(runner, area, list, new[] { horseArt.gallopA, horseArt.gallopB });

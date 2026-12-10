@@ -388,26 +388,31 @@ namespace HorseRanch
             return true;
         }
 
-        /// <summary>새벽 2시: 암시장 안이면 쓰러지지 않고 밤을 꼬박 새워 다음 날 아침으로 넘어감 (시간은 계속 흐름)</summary>
+        /// <summary>새벽 2시: 암시장 안이면 쓰러지지 않고 밤샘 시작 (시간은 아침 6시까지 계속 흐르고, 중간에 나가도 그대로 흐름)</summary>
         private bool HoldPassOut()
         {
             if (currentArea == JailArea && Game.InJail) { SleepInJail(); return true; }   // 감옥에선 그대로 잠듦
             if (currentArea != BlackArea && currentArea != MazeArea) return false;
-            StayUpAllNight();
+            Game.BeginAllNighter();
+            toast.Show("새벽 2시. 암시장은 이제부터가 본게임이다. 아침 6시까지 시간이 계속 흐른다", true);
             return true;
         }
 
-        private void StayUpAllNight()
+        /// <summary>밤샘 끝 아침 6시: 그 자리에서 날짜만 넘어감. 암시장 안이면 밤샘 횟수 +1 (2번 연속이면 단속)</summary>
+        private void AllNighterDawn()
         {
-            StartFade(() =>
+            bool inBlack = currentArea == BlackArea || currentArea == MazeArea;
+            Game.NextDay();   // 못 본 경주 정산 + 날짜 넘김 (아침 6시)
+            if (inBlack)
             {
-                Game.NextDay();   // 못 본 경주 정산 + 날짜 넘김 (아침 6시)
                 Game.State.blackNights++;
                 if (raid != null && Game.State.blackNights < 2) raid.RestoreCrowd();
                 toast.Show("암시장에서 밤을 꼬박 새웠다. " + Game.State.day + "일차 아침…", true);
-                while (autoRaceNews.Count > 0) toast.Show(autoRaceNews.Dequeue(), false);
-                OnBlackMarketDawn();
-            });
+            }
+            else toast.Show("밤을 꼬박 새웠다. 날이 밝았다 (" + Game.State.day + "일차)", true);
+            while (autoRaceNews.Count > 0) toast.Show(autoRaceNews.Dequeue(), false);
+            RefreshHud();
+            if (inBlack) OnBlackMarketDawn();
         }
 
         /// <summary>암시장 밤샘 다음 날 아침 (연속 2번이면 경비대 단속)</summary>

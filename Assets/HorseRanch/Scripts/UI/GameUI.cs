@@ -78,7 +78,7 @@ namespace HorseRanch
         private string currentArea = "";
 
         /// <summary>지금 코드가 기대하는 씬 버전. 자동 생성 구조가 바뀔 때마다 올린다</summary>
-        public const int RequiredSceneVersion = 49;
+        public const int RequiredSceneVersion = 51;
         [Tooltip("이 씬을 만든 자동 생성 버전 (자동 생성이 채움). 코드보다 낮으면 Tools > HorseRanch > 전체 자동 생성을 다시 실행해야 함")]
         [SerializeField] private int sceneVersion;
         public int SceneVersion { get { return sceneVersion; } }
@@ -90,8 +90,15 @@ namespace HorseRanch
         public bool IsFading { get { return fadeT >= 0f; } }
         public bool IsBusy
         {
-            get { return openWindow >= 0 || dialogue.IsOpen || modal.IsOpen || race.IsPlaying || IsFading || search.IsOpen || title.IsOpen || settings.IsOpen || cutscene.IsOpen || inEnding || (cinema != null && cinema.Playing); }
+            get
+            {
+                bool busy = openWindow >= 0 || dialogue.IsOpen || modal.IsOpen || race.IsPlaying || IsFading || search.IsOpen || title.IsOpen || settings.IsOpen || cutscene.IsOpen || inEnding || (cinema != null && cinema.Playing);
+                if (busy) { lastBusyFrame = Time.frameCount; return true; }
+                // 대화를 E로 닫은 바로 그 프레임(과 다음 프레임)에 같은 E가 다시 말 걸기로 이어지지 않게
+                return Time.frameCount - lastBusyFrame <= 1;
+            }
         }
+        private int lastBusyFrame = -10;
         /// <summary>커피 효과: Shift 없이도 달리기 속도</summary>
         public bool FastWalk { get { return Game != null && Game.HasCoffee; } }
         private RanchGame Game { get { return runner.Game; } }
@@ -176,7 +183,7 @@ namespace HorseRanch
                     RefreshAreaAudio();
                     dialogue.Show("안내", "질주마 목장에 오신 것을 환영합니다! 소지금 " + Game.State.gold.ToString("N0") + "G로 시작합니다.\n"
                         + "방향키/WASD 이동 - E 상호작용 - Shift 달리기 - Tab 인벤토리 - J 업적 - M 지도 - Esc 메뉴\n"
-                        + "처음이라면 튜토리얼을 추천해요. 머리 위 화살표가 갈 곳을 알려주고, 가게마다 <b>첫 구매 1회 무료</b>예요.",
+                        + "처음이라면 튜토리얼을 추천해요. 엄마 > 은행 > 마권 2장 > 경주 2개 관람 > 교환소 > 집에서 잠 순서로, 머리 위 화살표가 갈 곳을 알려줘요. <b>첫 마권은 무료</b>예요.",
                         new ModalAction("튜토리얼 시작", () => { RefreshHud(); UpdateGuide(); }, ModalStyle.Primary),
                         new ModalAction("건너뛰기", () => { Game.SkipTutorial(); UpdateGuide(); }));
                 }));
@@ -381,14 +388,25 @@ namespace HorseRanch
             switch (g.Tutorial)
             {
                 case TutorialStep.TalkMom: return FindTarget(InteractKind.Talk, "엄마");
-                case TutorialStep.VisitStable: return FindTarget(InteractKind.Stable, null);
-                case TutorialStep.Train: return FindTarget(InteractKind.Training, null);
-                case TutorialStep.Shop: return FindTarget(InteractKind.Shop, "상점 주인");
-                case TutorialStep.Market: return FindTarget(InteractKind.Market, "사료 가게 아저씨");
+                case TutorialStep.Bank: return FindTarget(InteractKind.Bank, null);
                 case TutorialStep.Bet: return FindTarget(InteractKind.BetCounter, "마권 판매소");
                 case TutorialStep.Watch: return FindTarget(InteractKind.RaceStaff, null);
-                case TutorialStep.Bank: return FindTarget(InteractKind.Bank, null);
+                case TutorialStep.Redeem: return FindTarget(InteractKind.Exchange, null);
+                case TutorialStep.LeaveHall: return HallExitDoor();
                 case TutorialStep.Sleep: return FindTarget(InteractKind.Sleep, null);
+            }
+            return null;
+        }
+
+        /// <summary>마권 도박장에서 마을로 나가는 문</summary>
+        private Interactable HallExitDoor()
+        {
+            for (int i = 0; i < allInteractables.Length; i++)
+            {
+                var d = allInteractables[i];
+                if (d.Kind != InteractKind.Door) continue;
+                var from = map.AreaAt(d.FirstCell); var to = map.AreaAt(d.WarpCell);
+                if (from != null && to != null && from.AreaName == "마권 도박장" && to.AreaName == "목장 마을") return d;
             }
             return null;
         }
@@ -473,6 +491,13 @@ namespace HorseRanch
             if (currentArea == BlackArea && name != MazeArea && Game != null) Game.State.blackNights = 0;   // 지상으로 나오면 밤샘 횟수 초기화
             currentArea = name;
             OnAreaChangedJail(from, name);
+            // 튜토리얼: 정산을 마치고 도박장을 나서면 어느새 밤 10시
+            if (from == "마권 도박장" && name == "목장 마을" && Game != null && Game.Tutorial == TutorialStep.LeaveHall)
+            {
+                Game.TutorialNightFall();
+                audioManager.PlaySfx(SfxId.Bell, 0.5f);
+                dialogue.Show("", "도박장을 나서니 어느새 깜깜하다. <b>밤 10시</b>.\n오늘은 여기까지. 집에 가서 자자.\n<size=80%><color=#566458>밤 10시가 넘으면 가게 문이 닫히고, 새벽 2시까지 안 자면 길에서 쓰러져요.</color></size>");
+            }
             HideBubbles();
             if (name == "은행") audioManager.PlaySfx(SfxId.Bell);   // 문 열면 띠링
             ambientTimer = 1.5f;
@@ -529,7 +554,6 @@ namespace HorseRanch
                         new ModalAction("잠자기", () => Sleep(it.WarpCell)), new ModalAction("그만두기", null));
                     break;
                 case InteractKind.Stable:
-                    g.AdvanceTutorial(TutorialStep.VisitStable);
                     dialogue.Show(it.DisplayName, StoryText.Line(it.DisplayName, g, talkRng, it.RandomLine()),
                         new ModalAction("말 관리하기 (판매 포함)", () => OpenWindow(WindowId.Stable, "마구간"), ModalStyle.Primary),
                         new ModalAction("시설 개선", () => AskFacility(it.DisplayName)),
@@ -577,7 +601,8 @@ namespace HorseRanch
                 case InteractKind.Exchange:
                     int won = g.CountTickets(TicketStatus.Won);
                     dialogue.Show(it.DisplayName, won > 0 ? "적중 마권 " + won + "장, 모두 " + g.PendingPayout.ToString("N0") + "G 입니다. 교환해 드릴까요?" : "교환할 적중 마권이 없네요. 결과가 나온 경주의 마권만 교환됩니다.",
-                        new ModalAction("모두 교환", () => { g.RedeemWinningTickets(); audioManager.PlaySfx(SfxId.Coin); }, ModalStyle.Primary, won > 0),
+                        new ModalAction("적중 마권 모두 교환", () => { g.RedeemWinningTickets(); audioManager.PlaySfx(SfxId.Coin); }, ModalStyle.Primary, won > 0),
+                        new ModalAction("꽝 마권 " + g.CountTickets(TicketStatus.Lost) + "장 버리기", () => g.DiscardLostTickets(), ModalStyle.Normal, g.CountTickets(TicketStatus.Lost) > 0),
                         new ModalAction("마권 목록 보기", () => OpenWindow(WindowId.Exchange, "교환소")),
                         new ModalAction("나가기", null));
                     break;
@@ -635,7 +660,7 @@ namespace HorseRanch
                     if (it.DisplayName == "엄마" && g.Tutorial == TutorialStep.TalkMom)
                     {
                         dialogue.ShowThen("엄마", "일어났니? 아버지 일 이후로 목장 일이 손에 안 잡히지…\n"
-                            + "그래도 마구간에서 새싹이가 너만 기다리고 있단다. 박씨 아저씨한테 먼저 가 보렴.\n"
+                            + "먼저 광장 은행에 들러 아버지 빚이 얼마나 남았는지 확인해 보렴. 그다음엔 도박장에서 마권도 한번 사 보고.\n"
                             + "<size=85%><color=#566458>머리 위 화살표가 가야 할 곳을 가리켜요.</color></size>", () => g.AdvanceTutorial(TutorialStep.TalkMom));
                         break;
                     }

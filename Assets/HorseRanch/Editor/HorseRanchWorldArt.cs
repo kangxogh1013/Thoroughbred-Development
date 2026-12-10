@@ -281,14 +281,72 @@ namespace HorseRanch.EditorTools
         }
 
         // ===== 소품 =====
+        /// <summary>나무: 2칸 폭 x 3칸 높이 + 발밑 그림자 (밑동 1칸만 막음)</summary>
         public static Sprite Tree(string name)
         {
-            var px = new Px(T, 48);
-            px.Rect(13, 0, 6, 16, C(116, 78, 48)); px.Rect(13, 0, 2, 16, C(92, 60, 36));
-            px.Ellipse(16, 28, 15, 14, C(54, 120, 62));
-            px.Ellipse(12, 32, 9, 8, C(68, 142, 72));
-            px.Ellipse(19, 37, 6, 5, C(96, 170, 90));
+            const int B = 6;   // 그림자 자리 (스프라이트 아래 여백)
+            var px = new Px(64, 100 + B);
+            px.Rect(26, B, 12, 34, C(116, 78, 48)); px.Rect(26, B, 4, 34, C(92, 60, 36));    // 줄기
+            px.Rect(21, B, 5, 4, C(104, 70, 42)); px.Rect(38, B, 5, 4, C(104, 70, 42));       // 뿌리
+            px.Ellipse(32, 60 + B, 31, 28, C(44, 102, 52));                                   // 잎 덩어리 (그늘)
+            px.Ellipse(18, 52 + B, 15, 13, C(54, 120, 62));
+            px.Ellipse(46, 54 + B, 15, 13, C(54, 120, 62));
+            px.Ellipse(24, 68 + B, 17, 15, C(68, 142, 72));
+            px.Ellipse(40, 72 + B, 15, 13, C(68, 142, 72));
+            px.Ellipse(36, 80 + B, 13, 10, C(88, 162, 84));
+            px.Ellipse(38, 84 + B, 7, 6, C(116, 186, 104));                                   // 하이라이트
             px.Outline(Line);
+            // 발밑 그림자 (외곽선 뒤에 그려서 테두리가 안 생김, 빈 칸에만)
+            Underlay(px, 34, B + 1, 24, 6, C(0, 0, 0, 70));
+            return Save(name, px, new Vector2(0.5f, B / (float)(100 + B)));
+        }
+
+        /// <summary>비어 있는 픽셀에만 반투명 타원 (그림자)</summary>
+        static void Underlay(Px px, float cx, float cy, float rx, float ry, Color32 c)
+        {
+            for (int y = (int)(cy - ry - 1); y <= cy + ry + 1; y++)
+                for (int x = (int)(cx - rx - 1); x <= cx + rx + 1; x++)
+                {
+                    float dx = (x + 0.5f - cx) / rx, dy = (y + 0.5f - cy) / ry;
+                    if (dx * dx + dy * dy <= 1f && px.Get(x, y).a == 0) px.Set(x, y, c);
+                }
+        }
+
+        /// <summary>건물 아래 그림자 띠 (위가 진하고 아래로 옅어짐), 32 x 16</summary>
+        public static Sprite ShadowStrip(string name)
+        {
+            var px = new Px(T, 16);
+            for (int y = 0; y < 16; y++)
+            {
+                int a = (int)(90 * (y / 15f) * (y / 15f));
+                px.Rect(0, y, T, 1, C(0, 0, 0, a));
+            }
+            return Save(name, px, new Vector2(0f, 1f));
+        }
+
+        /// <summary>풀 덤불 (빈 풀밭 장식, 지나갈 수 있음). variant 0~2</summary>
+        public static Sprite GrassTuft(string name, int variant)
+        {
+            var px = new Px(T, 26);
+            Color32 dark = C(46, 108, 52), mid = C(70, 140, 68), light = C(108, 178, 92);
+            int n = variant == 2 ? 7 : 10;
+            for (int i = 0; i < n; i++)
+            {
+                int x = 3 + i * (26 / n) + (i * 7 + variant) % 3;
+                int hgt = 10 + (i * 5 + variant * 3) % 12;
+                int lean = (i % 3) - 1;
+                for (int y = 0; y < hgt; y++)
+                {
+                    int bx = x + (lean * y) / 6;
+                    var col = y < hgt / 3 ? dark : y < hgt * 2 / 3 ? mid : light;
+                    px.Set(bx, y + 1, col);
+                    if (y < hgt - 2) px.Set(bx + 1, y + 1, y < hgt / 2 ? dark : mid);   // 2픽셀 두께
+                }
+            }
+            px.Rect(4, 0, 24, 2, dark);   // 밑동
+            if (variant == 1) { px.Rect(13, 16, 4, 4, C(250, 220, 90)); px.Rect(14, 17, 2, 2, C(240, 150, 60)); }   // 노란 꽃
+            if (variant == 2) { px.Rect(19, 14, 4, 4, C(240, 240, 250)); px.Rect(20, 15, 2, 2, C(250, 220, 90)); }  // 흰 꽃
+            px.Outline(C(30, 70, 36));
             return Save(name, px, new Vector2(0.5f, 0f));
         }
 

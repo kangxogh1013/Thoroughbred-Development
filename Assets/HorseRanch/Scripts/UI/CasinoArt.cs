@@ -18,6 +18,8 @@ namespace HorseRanch
         private static Sprite[] dice;
         private static Sprite diceCup, card, cardBack, shellCup, ball, wheel, finishLine;
         private static Sprite[] snails;
+        private static Sprite[] slotSymbols;
+        private static Sprite reelDrum, slotMarquee, slotBottom, chrome, payline;
 
         // ===== 캔버스 =====
         private class Px
@@ -48,13 +50,19 @@ namespace HorseRanch
                         if (e) p[y * w + x] = c;
                     }
             }
-            public Sprite ToSprite(string name)
+            public Sprite ToSprite(string name) { return ToSprite(name, Vector4.zero); }
+
+            /// <summary>border: 9-슬라이스 테두리 (왼, 아래, 오른, 위 픽셀)</summary>
+            public Sprite ToSprite(string name, Vector4 border)
             {
                 var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, name = name };
                 tex.SetPixels32(p);
                 tex.Apply(false, true);
-                var s = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 32f);
+                var s = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 32f, 0, SpriteMeshType.FullRect, border);
                 s.name = name;
+                // 씬 정리(Resources.UnloadUnusedAssets) 때 static 캐시의 텍스처가 지워져 흰 네모가 되지 않게
+                tex.hideFlags = HideFlags.DontUnloadUnusedAsset;
+                s.hideFlags = HideFlags.DontUnloadUnusedAsset;
                 return s;
             }
         }
@@ -65,7 +73,7 @@ namespace HorseRanch
         // ===== 주사위 (1~6) =====
         public static Sprite Die(int face)
         {
-            if (dice == null)
+            if (dice == null || dice[1] == null || dice[1].texture == null)   // 지워진 캐시면 다시 그림
             {
                 dice = new Sprite[7];
                 int[][] pips =
@@ -100,7 +108,7 @@ namespace HorseRanch
         /// <summary>주사위 통 (엎어 놓은 나무 그릇)</summary>
         public static Sprite DiceCup()
         {
-            if (diceCup != null) return diceCup;
+            if (diceCup != null && diceCup.texture != null) return diceCup;
             var px = new Px(40, 34);
             px.Ellipse(20, 6, 19, 5, C(90, 50, 30));
             px.Rect(3, 6, 34, 16, C(140, 80, 44));
@@ -115,7 +123,7 @@ namespace HorseRanch
         // ===== 카드 =====
         public static Sprite Card()
         {
-            if (card != null) return card;
+            if (card != null && card.texture != null) return card;
             var px = new Px(22, 30);
             px.Rect(1, 0, 20, 30, C(252, 250, 244)); px.Rect(0, 1, 22, 28, C(252, 250, 244));
             px.Rect(2, 2, 18, 1, C(230, 226, 214));
@@ -125,7 +133,7 @@ namespace HorseRanch
 
         public static Sprite CardBack()
         {
-            if (cardBack != null) return cardBack;
+            if (cardBack != null && cardBack.texture != null) return cardBack;
             var px = new Px(22, 30);
             px.Rect(1, 0, 20, 30, C(252, 250, 244)); px.Rect(0, 1, 22, 28, C(252, 250, 244));
             px.Rect(2, 2, 18, 26, C(150, 30, 44));
@@ -139,7 +147,7 @@ namespace HorseRanch
         // ===== 야바위 컵 · 공 =====
         public static Sprite ShellCup()
         {
-            if (shellCup != null) return shellCup;
+            if (shellCup != null && shellCup.texture != null) return shellCup;
             var px = new Px(30, 30);
             for (int y = 0; y < 26; y++)
             {
@@ -156,7 +164,7 @@ namespace HorseRanch
 
         public static Sprite Ball()
         {
-            if (ball != null) return ball;
+            if (ball != null && ball.texture != null) return ball;
             var px = new Px(10, 10);
             px.Ellipse(5, 5, 4.5f, 4.5f, C(250, 248, 236));
             px.Rect(3, 6, 2, 2, Color.white);
@@ -168,7 +176,7 @@ namespace HorseRanch
         // ===== 룰렛 휠 (13칸) =====
         public static Sprite Wheel()
         {
-            if (wheel != null) return wheel;
+            if (wheel != null && wheel.texture != null) return wheel;
             const int S = 128;
             var px = new Px(S, S);
             float c = S / 2f;
@@ -216,7 +224,7 @@ namespace HorseRanch
         // ===== 달팽이 =====
         public static Sprite Snail(int i)
         {
-            if (snails == null)
+            if (snails == null || snails[0] == null || snails[0].texture == null)   // 지워진 캐시면 다시 그림
             {
                 snails = new Sprite[5];
                 Color32[] shells = { C(230, 170, 40), C(170, 90, 200), C(120, 90, 60), C(70, 170, 80), C(60, 140, 220) };
@@ -241,7 +249,7 @@ namespace HorseRanch
         /// <summary>결승선 (체크무늬 세로줄)</summary>
         public static Sprite FinishLine()
         {
-            if (finishLine != null) return finishLine;
+            if (finishLine != null && finishLine.texture != null) return finishLine;
             var px = new Px(4, 24);
             for (int y = 0; y < 24; y++) for (int x = 0; x < 4; x++) px.Set(x, y, ((x / 2 + y / 2) % 2 == 0) ? C(250, 250, 250) : C(30, 30, 30));
             return finishLine = px.ToSprite("casino_finish");
@@ -250,6 +258,155 @@ namespace HorseRanch
         private static Color32 Shade(Color32 c, float k)
         {
             return new Color32((byte)Mathf.Clamp(c.r * k, 0, 255), (byte)Mathf.Clamp(c.g * k, 0, 255), (byte)Mathf.Clamp(c.b * k, 0, 255), c.a);
+        }
+
+        // =====================================================================
+        // 슬롯머신 (빈티지 기계: 크롬 몸체 + 위 장식판 + 흰 드럼 릴 + 레버)
+        // =====================================================================
+        private static Color32 Lerp(Color32 a, Color32 b, float t) { return Color32.Lerp(a, b, t); }
+
+        /// <summary>릴 그림 6종 (체리 · 말굽 · 종 · BAR · 말 · 7), 32x32</summary>
+        public static Sprite SlotSymbol(int s)
+        {
+            if (slotSymbols == null || slotSymbols[0] == null || slotSymbols[0].texture == null)
+            {
+                slotSymbols = new Sprite[6];
+                for (int i = 0; i < 6; i++) slotSymbols[i] = DrawSymbol(i);
+            }
+            return slotSymbols[Mathf.Clamp(s, 0, 5)];
+        }
+
+        private static Sprite DrawSymbol(int s)
+        {
+            var px = new Px(32, 32);
+            switch (s)
+            {
+                case 0:   // 체리 두 알
+                    px.Rect(15, 18, 2, 9, C(60, 130, 50)); px.Rect(12, 16, 2, 6, C(60, 130, 50)); px.Rect(17, 16, 2, 6, C(60, 130, 50));
+                    px.Rect(16, 25, 7, 3, C(80, 160, 60));
+                    px.Ellipse(10, 10, 7, 7, C(200, 30, 45)); px.Ellipse(21, 11, 7, 7, C(200, 30, 45));
+                    px.Rect(7, 12, 3, 3, C(255, 150, 160)); px.Rect(18, 13, 3, 3, C(255, 150, 160));
+                    break;
+                case 1:   // 말굽
+                    px.Ellipse(16, 17, 12, 12, C(150, 156, 166)); px.Ellipse(16, 17, 7, 8, new Color32(0, 0, 0, 0));
+                    px.Rect(9, 4, 14, 10, new Color32(0, 0, 0, 0)); px.Rect(4, 4, 6, 14, C(150, 156, 166)); px.Rect(22, 4, 6, 14, C(150, 156, 166));
+                    px.Rect(5, 5, 4, 2, C(120, 126, 136)); px.Rect(23, 5, 4, 2, C(120, 126, 136));
+                    for (int i = 0; i < 3; i++) { px.Set(6, 9 + i * 4, C(60, 60, 70)); px.Set(25, 9 + i * 4, C(60, 60, 70)); }
+                    px.Rect(8, 22, 16, 2, C(210, 214, 222));
+                    break;
+                case 2:   // 종
+                    px.Ellipse(16, 18, 10, 10, C(230, 180, 40)); px.Rect(6, 6, 20, 12, C(230, 180, 40));
+                    px.Rect(4, 5, 24, 3, C(200, 150, 30)); px.Ellipse(16, 4, 3, 3, C(200, 150, 30));
+                    px.Rect(14, 27, 4, 3, C(200, 150, 30)); px.Rect(10, 12, 3, 10, C(255, 230, 130));
+                    break;
+                case 3:   // BAR
+                    px.Rect(2, 9, 28, 14, C(30, 30, 36)); px.Rect(3, 10, 26, 12, C(52, 52, 60));
+                    DrawText(px, "BAR", 5, 12, C(250, 250, 250));
+                    px.Rect(2, 7, 28, 2, C(200, 40, 50)); px.Rect(2, 23, 28, 2, C(200, 40, 50));
+                    break;
+                case 4:   // 말 머리
+                    px.Rect(11, 3, 9, 12, C(140, 90, 50));                      // 목
+                    px.Ellipse(16, 17, 8, 9, C(140, 90, 50));                   // 머리
+                    px.Rect(18, 10, 10, 7, C(140, 90, 50)); px.Ellipse(27, 12, 3, 4, C(120, 76, 40));   // 주둥이
+                    px.Rect(12, 24, 3, 6, C(140, 90, 50)); px.Rect(17, 25, 3, 5, C(140, 90, 50));        // 귀
+                    px.Rect(8, 8, 3, 18, C(60, 40, 30));                        // 갈기
+                    px.Rect(19, 19, 3, 3, C(20, 20, 20)); px.Rect(19, 21, 1, 1, Color.white);
+                    px.Rect(14, 14, 10, 2, C(220, 60, 60));                     // 굴레
+                    break;
+                default:  // 빨간 7
+                    px.Rect(5, 24, 22, 6, C(220, 30, 30));
+                    for (int y = 3; y < 24; y++) { int x = 9 + (y - 3) * 13 / 21; px.Rect(x, y, 7, 1, C(220, 30, 30)); }
+                    px.Rect(6, 26, 4, 2, C(255, 140, 140)); px.Rect(20, 26, 5, 2, C(255, 140, 140));
+                    break;
+            }
+            px.Outline(Ink);
+            return px.ToSprite("slot_symbol_" + s);
+        }
+
+        /// <summary>릴 드럼 (흰 원통: 위아래로 갈수록 어둡게)</summary>
+        public static Sprite ReelDrum()
+        {
+            if (reelDrum != null && reelDrum.texture != null) return reelDrum;
+            var px = new Px(8, 64);
+            for (int y = 0; y < 64; y++)
+            {
+                float t = Mathf.Abs(y - 31.5f) / 32f;
+                var c = Lerp(C(252, 250, 244), C(120, 118, 116), t * t * 1.3f);
+                px.Rect(0, y, 8, 1, c);
+            }
+            return reelDrum = px.ToSprite("slot_reel");
+        }
+
+        /// <summary>크롬 테두리 (9-슬라이스)</summary>
+        public static Sprite Chrome()
+        {
+            if (chrome != null && chrome.texture != null) return chrome;
+            var px = new Px(24, 24);
+            for (int y = 0; y < 24; y++)
+                for (int x = 0; x < 24; x++)
+                {
+                    int d = Mathf.Min(Mathf.Min(x, 23 - x), Mathf.Min(y, 23 - y));
+                    Color32 c = d < 1 ? C(40, 40, 46) : d < 3 ? C(230, 232, 238) : d < 5 ? C(150, 154, 164) : d < 7 ? C(90, 92, 100) : C(28, 28, 32);
+                    if (d >= 1 && d < 3 && (x + y) % 9 == 0) c = C(255, 255, 255);   // 반짝이
+                    px.Set(x, y, c);
+                }
+            return chrome = px.ToSprite("slot_chrome", new Vector4(8, 8, 8, 8));
+        }
+
+        /// <summary>위 장식판 (빨강 · 금 바탕, 가장자리 무늬)</summary>
+        public static Sprite Marquee()
+        {
+            if (slotMarquee != null && slotMarquee.texture != null) return slotMarquee;
+            var px = new Px(48, 24);
+            for (int y = 0; y < 24; y++)
+                for (int x = 0; x < 48; x++)
+                {
+                    int d = Mathf.Min(Mathf.Min(x, 47 - x), Mathf.Min(y, 23 - y));
+                    Color32 c = d < 2 ? C(120, 70, 20) : d < 4 ? C(240, 200, 90) : d < 5 ? C(120, 50, 20)
+                        : Lerp(C(150, 30, 25), C(90, 15, 20), y / 23f);
+                    if (d >= 2 && d < 4 && (x + y) % 4 == 0) c = C(255, 240, 160);
+                    px.Set(x, y, c);
+                }
+            return slotMarquee = px.ToSprite("slot_marquee", new Vector4(6, 6, 6, 6));
+        }
+
+        /// <summary>아래 장식판 (갈색 · 금)</summary>
+        public static Sprite BottomPanel()
+        {
+            if (slotBottom != null && slotBottom.texture != null) return slotBottom;
+            var px = new Px(48, 24);
+            for (int y = 0; y < 24; y++)
+                for (int x = 0; x < 48; x++)
+                {
+                    int d = Mathf.Min(Mathf.Min(x, 47 - x), Mathf.Min(y, 23 - y));
+                    Color32 c = d < 2 ? C(70, 40, 20) : d < 4 ? C(220, 170, 70) : Lerp(C(120, 70, 30), C(80, 45, 20), y / 23f);
+                    px.Set(x, y, c);
+                }
+            return slotBottom = px.ToSprite("slot_bottom", new Vector4(6, 6, 6, 6));
+        }
+
+        /// <summary>가운데 당첨선 (빨간 화살표 포함)</summary>
+        public static Sprite Payline()
+        {
+            if (payline != null && payline.texture != null) return payline;
+            var px = new Px(16, 8);
+            px.Rect(0, 3, 16, 2, C(220, 30, 40));
+            return payline = px.ToSprite("slot_payline", new Vector4(2, 0, 2, 0));
+        }
+
+        // 3x5 픽셀 글자 (B A R 만)
+        private static void DrawText(Px px, string text, int x, int y, Color32 c)
+        {
+            foreach (char ch in text)
+            {
+                string[] g = ch == 'B' ? new[] { "110", "101", "110", "101", "110" }
+                           : ch == 'A' ? new[] { "010", "101", "111", "101", "101" }
+                           : new[] { "110", "101", "110", "101", "101" };
+                for (int r = 0; r < 5; r++)
+                    for (int k = 0; k < 3; k++)
+                        if (g[r][k] == '1') px.Rect(x + k * 2, y + (4 - r) * 2, 2, 2, c);
+                x += 8;
+            }
         }
     }
 }

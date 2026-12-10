@@ -17,6 +17,7 @@ namespace HorseRanch
         private static Texture2D Tex(int w, int h, TextureWrapMode wrap)
         {
             var t = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = wrap };
+            t.hideFlags = HideFlags.DontUnloadUnusedAsset;   // 씬 정리 때 static 캐시가 지워지지 않게
             var clear = new Color32[w * h];
             t.SetPixels32(clear);
             return t;
@@ -49,7 +50,7 @@ namespace HorseRanch
         /// <summary>흰 1픽셀 (색만 바꿔 쓰는 선 · 덮개용)</summary>
         public static Sprite Pixel()
         {
-            if (pixel != null) return pixel;
+            if (pixel != null && pixel.texture != null) return pixel;
             var t = Tex(2, 2, TextureWrapMode.Clamp);
             Rect(t, 0, 0, 2, 2, C(255, 255, 255));
             return pixel = Spr(t, "fish_pixel");
@@ -58,7 +59,7 @@ namespace HorseRanch
         /// <summary>노을빛이 살짝 도는 하늘 (세로 그라데이션)</summary>
         public static Sprite Sky()
         {
-            if (sky != null) return sky;
+            if (sky != null && sky.texture != null) return sky;
             var t = Tex(4, 32, TextureWrapMode.Clamp);
             t.filterMode = FilterMode.Bilinear;
             for (int y = 0; y < 32; y++)
@@ -73,7 +74,7 @@ namespace HorseRanch
         /// <summary>강 건너 언덕 + 나무 실루엣 (가로로 늘려 씀)</summary>
         public static Sprite Hills()
         {
-            if (hills != null) return hills;
+            if (hills != null && hills.texture != null) return hills;
             var t = Tex(160, 28, TextureWrapMode.Clamp);
             for (int x = 0; x < 160; x++)
             {
@@ -117,7 +118,7 @@ namespace HorseRanch
         /// <summary>물가 갈대 덤불</summary>
         public static Sprite Reeds()
         {
-            if (reeds != null) return reeds;
+            if (reeds != null && reeds.texture != null) return reeds;
             var t = Tex(40, 40, TextureWrapMode.Clamp);
             for (int i = 0; i < 9; i++)
             {
@@ -131,7 +132,7 @@ namespace HorseRanch
         /// <summary>낚싯대 (왼쪽 아래 → 오른쪽 위, 피벗은 손잡이 쪽)</summary>
         public static Sprite Rod()
         {
-            if (rod != null) return rod;
+            if (rod != null && rod.texture != null) return rod;
             var t = Tex(64, 4, TextureWrapMode.Clamp);
             Rect(t, 0, 0, 16, 4, C(70, 44, 26));
             Rect(t, 16, 1, 48, 2, C(150, 110, 60));
@@ -144,7 +145,7 @@ namespace HorseRanch
 
         public static Sprite Bobber()
         {
-            if (bobber != null) return bobber;
+            if (bobber != null && bobber.texture != null) return bobber;
             var t = Tex(10, 14, TextureWrapMode.Clamp);
             Ellipse(t, 5, 6, 4.5f, 5.5f, C(250, 250, 246));
             Rect(t, 0, 6, 10, 6, C(0, 0, 0, 0));
@@ -157,7 +158,7 @@ namespace HorseRanch
         /// <summary>물결 고리 (찌 주변으로 퍼짐)</summary>
         public static Sprite Ring()
         {
-            if (ring != null) return ring;
+            if (ring != null && ring.texture != null) return ring;
             var t = Tex(32, 12, TextureWrapMode.Clamp);
             Ellipse(t, 16, 6, 15.5f, 5.5f, C(220, 240, 250));
             Ellipse(t, 16, 6, 13.5f, 4f, C(0, 0, 0, 0));
@@ -167,7 +168,7 @@ namespace HorseRanch
         /// <summary>낚은 것 그림 (0 장화, 1 붕어, 2 송어, 3 잉어, 4 메기, 5 황금 잉어)</summary>
         public static Sprite Fish(int kind)
         {
-            if (fish == null)
+            if (fish == null || fish[0] == null || fish[0].texture == null)
             {
                 fish = new Sprite[6];
                 Color32[] body = { C(0, 0, 0), C(150, 140, 96), C(150, 160, 170), C(196, 120, 60), C(90, 86, 80), C(240, 190, 40) };

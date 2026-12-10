@@ -142,7 +142,7 @@ namespace HorseRanch
         public int FishValue(int kind) { return FishPrice[kind]; }
 
         /// <summary>한 번 던지기: 시간이 흐른다 (가게처럼 창이 열려 있으면 시계가 멈추므로 여기서 직접)</summary>
-        public void SpendFishingTime() { State.clock = Math.Min(State.clock + FishingMinutesToday, PassOutAt - 1); }
+        public void SpendFishingTime() { State.clock = Math.Min(State.clock + FishingMinutesToday, ClockLimit); }
 
         /// <summary>입질에 맞춰 당겼을 때: 잡은 물고기 종류 (비가 오면 메기 · 송어가 잘 잡힘)</summary>
         public int CatchFish(int seedSalt)

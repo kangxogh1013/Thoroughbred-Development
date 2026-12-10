@@ -39,7 +39,7 @@ namespace HorseRanch
         // ===== 시작 / 불러오기 =====
         public void NewGame()
         {
-            State = new GameState { gold = B.startGold, debt = B.startDebt };
+            State = new GameState { gold = B.startGold, debt = B.startDebt, tutorialVersion = 2 };
             State.items[(int)ItemType.Medicine] = 1;
             var h = MakeHorse(true);
             for (int i = 0; i < RanchConst.StatCount; i++) h.stats[i] = B.startStat;
@@ -85,6 +85,7 @@ namespace HorseRanch
             if (State.requests.Count == 0) RefreshRequests();
             // 스토리 이전 버전 세이브: 튜토리얼은 건너뛴 것으로
             if (!State.introSeen && State.day > 1) { State.introSeen = true; State.tutorialStep = (int)TutorialStep.Done; }
+            MigrateTutorial();
             RaiseChanged();
         }
 
@@ -387,7 +388,6 @@ namespace HorseRanch
             h.trainBoost = h.nutrient ? 1.5f : 1f;
             h.nutrient = false;
             AddLog("「" + h.name + "」 " + Data.stats[stat].trainingName + " 훈련 시작 (-" + Gold(cost) + ")");
-            AdvanceTutorial(TutorialStep.Train);
             RaiseChanged();
             return TrainResult.Started;
         }
@@ -452,7 +452,6 @@ namespace HorseRanch
             State.items[(int)type]++;
             if (free) UseFree(FreeKind.Shop);
             RaiseToast(it.displayName + (free ? " 구매 (튜토리얼: 첫 구매 무료!)" : " 구매"));
-            AdvanceTutorial(TutorialStep.Shop);
             RaiseChanged();
             return true;
         }
@@ -664,7 +663,8 @@ namespace HorseRanch
             rs.slip.Add(new BetTicket { id = id, day = State.day, raceIndex = raceIndex, grandPrix = rs.grandPrix, type = type, key = key, amount = amount });
             State.tickets.Add(new BetTicket { id = id, day = State.day, raceIndex = raceIndex, grandPrix = rs.grandPrix, type = type, key = key, amount = amount, freeAmount = freePart });
             RaiseToast("마권 구매 · " + ParimutuelMarket.DisplayName(type) + " " + key + " · " + Gold(amount) + (freePart > 0 ? " (튜토리얼: " + Gold(freePart) + " 무료!)" : " (인벤토리 보관)"));
-            AdvanceTutorial(TutorialStep.Bet);
+            // 튜토리얼: 단거리 · 장거리 마권을 하나씩 사야 다음 단계로
+            if (Tutorial == TutorialStep.Bet && TutorialBetsBought == State.races.Count) AdvanceTutorial(TutorialStep.Bet);
             RaiseChanged();
             return true;
         }
@@ -713,6 +713,7 @@ namespace HorseRanch
             State.gold += total;
             AddLog("교환소에서 적중 마권 " + count + "장 교환 +" + Gold(total));
             RaiseToast("적중 마권 " + count + "장 교환 +" + Gold(total));
+            CheckTutorialRedeem();
             RaiseChanged();
             return total;
         }
@@ -721,7 +722,7 @@ namespace HorseRanch
         public int DiscardLostTickets()
         {
             int n = State.tickets.RemoveAll(t => t.status == TicketStatus.Lost);
-            if (n > 0) { RaiseToast("꽝 마권 " + n + "장을 버렸습니다"); RaiseChanged(); }
+            if (n > 0) { RaiseToast("꽝 마권 " + n + "장을 버렸습니다"); CheckTutorialRedeem(); RaiseChanged(); }
             return n;
         }
 

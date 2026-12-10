@@ -137,17 +137,15 @@ namespace HorseRanch
         {
             switch (g.Tutorial)
             {
-                case TutorialStep.TalkMom: return "집에 들어가 엄마와 이야기하기";
-                case TutorialStep.VisitStable: return "마구간에서 마구간지기 박씨에게 말 걸기";
-                case TutorialStep.Train: return "훈련장 트레이너에게 훈련 맡기기 (첫 훈련 무료)";
-                case TutorialStep.Shop: return "상점에서 아이템 하나 사보기 (첫 구매 무료)";
-                case TutorialStep.Market: return "시장 사료 가게에서 말 음식 사보기 (첫 구매 무료)";
-                case TutorialStep.Bet: return "도박장 마권 판매소에서 마권 사기 (" + RanchGame.Gold(g.Data.balance.freeBetMax) + "까지 무료)";
+                case TutorialStep.TalkMom: return "집 안에 있는 엄마와 이야기하기";
+                case TutorialStep.Bank: return "광장 은행원에게 아버지의 빚 확인하기";
+                case TutorialStep.Bet: return "마권 도박장 판매소에서 단거리 · 장거리 마권 하나씩 사기 (" + g.TutorialBetsBought + "/" + g.State.races.Count + ", 첫 마권 " + RanchGame.Gold(g.Data.balance.freeBetMax) + "까지 무료)";
                 case TutorialStep.Watch:
                     int seen = 0; for (int i = 0; i < g.State.races.Count; i++) if (g.State.races[i].done) seen++;
                     return "경기장 진행요원에게 말 걸어 오늘 경주 2개 모두 관람하기 (" + seen + "/" + g.State.races.Count + ")";
-                case TutorialStep.Bank: return "광장 은행원에게 아버지의 빚 확인하기";
-                case TutorialStep.Sleep: return "집 침대에서 자고 하루 마치기";
+                case TutorialStep.Redeem: return "마권 도박장 교환소에서 마권 정산하기 (적중은 돈으로, 꽝은 버리기)";
+                case TutorialStep.LeaveHall: return "마권 도박장에서 밖으로 나가기";
+                case TutorialStep.Sleep: return "밤 10시! 집에 가서 침대에서 자기";
             }
             if (g.StoryCleared) return "그랑프리 우승 달성. 자유롭게 목장을 키우세요";
             int d = g.DaysToGrandPrix;

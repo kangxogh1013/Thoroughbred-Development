@@ -140,7 +140,8 @@ namespace HorseRanch
             if (minute < 420) return Mathf.Lerp(0.55f, 0f, (minute - 360) / 60f);
             if (minute < 1080) return 0f;
             if (minute < 1200) return Mathf.Lerp(0f, 0.75f, (minute - 1080) / 120f);
-            return Mathf.Lerp(0.75f, 1f, Mathf.Clamp01((minute - 1200) / 120f));
+            if (minute < 1680) return Mathf.Lerp(0.75f, 1f, Mathf.Clamp01((minute - 1200) / 120f));
+            return Mathf.Lerp(1f, 0.55f, Mathf.Clamp01((minute - 1680) / 120f));   // 밤샘: 새벽 4시부터 동이 틈
         }
 
         private void OnClockEvent(ClockEvent ev)
@@ -163,6 +164,9 @@ namespace HorseRanch
                 case ClockEvent.Late:
                     audioManager.PlaySfx(SfxId.Warning, 0.6f);
                     toast.Show("자정이 넘었다. 새벽 " + (g.PassOutAt / 60 - 24) + "시 전에 집에 가서 자야 한다!", true);
+                    break;
+                case ClockEvent.Dawn:
+                    AllNighterDawn();
                     break;
                 case ClockEvent.PassOut:
                     if (HoldPassOut()) break;   // 암시장 안에선 버팀

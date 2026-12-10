@@ -24,6 +24,12 @@ namespace HorseRanch
         public void EditorSetup(GridMover m, WorldMap wm) { mover = m; map = wm; }
 #endif
 
+        private void Awake()
+        {
+            // 발밑 그림자 (씬을 다시 만들지 않아도 붙음)
+            if (GetComponent<CharacterShadow>() == null) gameObject.AddComponent<CharacterShadow>();
+        }
+
         private void OnEnable() { mover.Arrived += OnArrived; }
         private void OnDisable() { mover.Arrived -= OnArrived; }
 

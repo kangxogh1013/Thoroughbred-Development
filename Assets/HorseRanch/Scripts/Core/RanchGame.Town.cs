@@ -36,6 +36,7 @@ namespace HorseRanch
             // 마을 생활 2: 아침 6시로 + 게시판 의뢰 교체
             EnsureLifeState();
             State.clock = B.dayStartMinute;
+            State.stayingUp = false;
             RefreshRequests();
             // 바깥 생활: 날씨 · 상인 재고
             EnsureOutdoorState();
@@ -162,7 +163,6 @@ namespace HorseRanch
             State.gold -= free ? 0 : f.price;
             if (free) { UseFree(FreeKind.Market); RaiseToast("튜토리얼: 첫 구매 무료!"); }
             State.foodBought[food]++;
-            AdvanceTutorial(TutorialStep.Market);
             var h = FindHorse(horseId);
             switch (f.effect)
             {

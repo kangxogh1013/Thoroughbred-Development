@@ -42,7 +42,7 @@ namespace HorseRanch
         public int DoJailWork()
         {
             if (!State.jailed) return 0;
-            State.clock = Math.Min(State.clock + B.jailWorkMinutes, PassOutAt - 1);
+            State.clock = Math.Min(State.clock + B.jailWorkMinutes, ClockLimit);
             State.jailWorkLeft = Math.Max(0, State.jailWorkLeft - 1);
             if (State.jailWorkLeft == 0) { AddLog("감옥 작업을 모두 마치고 풀려났다."); Release(); }
             else RaiseChanged();

@@ -20,7 +20,8 @@ namespace HorseRanch
     /// <summary>쓰레기통 뒤지기 결과</summary>
     public enum TrashResult { Trash = 0, Money = 1, Full = 2, Exhausted = 3 }
     /// <summary>튜토리얼 순서 (처음 시작 시 길 안내). Done = 튜토리얼 끝, 이후 목표는 그랑프리 우승</summary>
-    public enum TutorialStep { TalkMom = 0, VisitStable = 1, Train = 2, Shop = 3, Market = 4, Bet = 5, Watch = 6, Bank = 7, Sleep = 8, Done = 9 }
+    /// <summary>튜토리얼: 집에서 엄마 → 은행 → 마권 2장(단거리 · 장거리) → 경주 2개 관람 → 교환소 정산 → 도박장 나서면 밤 10시 → 집에서 잠</summary>
+    public enum TutorialStep { TalkMom = 0, Bank = 1, Bet = 2, Watch = 3, Redeem = 4, LeaveHall = 5, Sleep = 6, Done = 7 }
     /// <summary>튜토리얼 '첫 구매 1회 무료' 종류</summary>
     public enum FreeKind { Training = 0, Shop = 1, Market = 2, Bet = 3 }
     /// <summary>목장 시설 (돈을 쓸 곳): 훈련 장비 · 마구간 개량 · 목초지</summary>
@@ -32,7 +33,7 @@ namespace HorseRanch
     /// <summary>주민 의뢰 종류</summary>
     public enum RequestType { Deliver = 0, Trash = 1, ShowHorse = 2, RaceTop3 = 3, BetHit = 4 }
     /// <summary>시계가 넘어간 시점 (GameUI가 연출 처리)</summary>
-    public enum ClockEvent { None = 0, Evening = 1, Closing = 2, Late = 3, PassOut = 4, Bedtime = 5 }
+    public enum ClockEvent { None = 0, Evening = 1, Closing = 2, Late = 3, PassOut = 4, Bedtime = 5, Dawn = 6 }
 
     public static class RanchConst
     {
@@ -518,6 +519,8 @@ namespace HorseRanch
         [Tooltip("플레이어 기본 행운 (도박 · 소매치기 · 문따기 확률에 더해짐, 업적 보상 등으로 오름)")] public int luck;
         [Tooltip("튜토리얼에서 받은 첫 말 (팔 수 없음)")] public int starterHorseId;
         [Tooltip("암시장에서 연속으로 밤을 새운 횟수 (2번이면 경비대 단속)")] public int blackNights;
+        [Tooltip("새벽 2시를 암시장에서 맞아 밤샘 중 (아침 6시까지 시간이 계속 흐름)")] public bool stayingUp;
+        [Tooltip("튜토리얼 단계 번호 체계 (2 = 은행 · 마권 2장 · 교환소 순서)")] public int tutorialVersion;
         public int deadCount;
         public bool[] specialists = new bool[RanchConst.StatCount];
         public int[] achievementDays = new int[RanchConst.AchievementCount]; // 0 = 미달성
