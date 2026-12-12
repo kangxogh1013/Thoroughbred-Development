@@ -46,7 +46,7 @@ namespace HorseRanch.EditorTools
             HouseAO = new Vector2Int(800, 0), HouseBO = new Vector2Int(900, 0), HouseCO = new Vector2Int(1000, 0), HouseDO = new Vector2Int(1100, 0),
             MarketO = new Vector2Int(1200, 0), BankO = new Vector2Int(1300, 0), ForestO = new Vector2Int(1400, 0),
             MeadowO = new Vector2Int(1500, 0), BlackO = new Vector2Int(1600, 0), TavernO = new Vector2Int(1720, 0), CabinO = new Vector2Int(1820, 0),
-            MazeO = new Vector2Int(1900, 0), JailO = new Vector2Int(2000, 0), BreedO = new Vector2Int(2100, 0), FurnO = new Vector2Int(2200, 0);
+            MazeO = new Vector2Int(1900, 0), JailO = new Vector2Int(2000, 0), BreedO = new Vector2Int(2100, 0), FurnO = new Vector2Int(2200, 0), FishO = new Vector2Int(2300, 0);
         // 작은 실내도 카메라 화면(가로 약 28칸)보다 훨씬 멀리 떨어뜨려 옆 구역이 비쳐 보이지 않게 한다
 
         static WorldMap map;
@@ -130,6 +130,7 @@ namespace HorseRanch.EditorTools
             BuildTavern();
             BuildBreedBarn();
             BuildFurnitureShop();
+            BuildFishShop();
             BuildCabin();
             BuildMaze();
             BuildJail(result);
@@ -1178,6 +1179,10 @@ namespace HorseRanch.EditorTools
             Interact(a, "Fishing", InteractKind.Fishing, "강가 낚시터", null, new[] { G(a, a.w - 2, 30), G(a, a.w - 2, 31) }, false, Vector2Int.zero, Vector2Int.zero);
             Sign(a.root, "낚시터", new Vector3(a.o.x + 92f, a.o.y + 33.4f, 0f), 1.8f, YSort.Order(33f) + 5, 4.2f);
             Label(a, "강가 낚시터", 92, 34);
+            // 낚시점: 작은 오두막 + 주인 (낚싯대 일반 · 중급 · 고급, 미끼). 낚시는 여기 강가에서만
+            var fishDoor = BuildingAt(a, "bld_fishhut", "낚시점", 87, 25, 4, 4, 1, C(70, 110, 160), C(200, 170, 120), C(90, 70, 50));
+            Door(a, "Door_FishShop", fishDoor, FishO + new Vector2Int(7, 1), Vector2Int.up);
+            Fill(a, 86, 24, 88, 24, 'r'); Fill(a, 86, 25, 86, 29, 'r');   // 큰길에서 오두막 앞(남쪽 문)까지
 
             // --- 남쪽: 야생마 초원 가는 길 ---
             Fill(a, 46, 0, 47, 1, 'r');
@@ -1292,7 +1297,7 @@ namespace HorseRanch.EditorTools
         {
             var water = new List<Vector2Int>();
             for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) if (new Vector2Int(x, y) != secret) water.Add(G(a, x, y));
-            Interact(a, "Pond", InteractKind.Lake, "연못 (낚시 · 물수제비 · 말 씻기기)", PondLines, water.ToArray(), false, Vector2Int.zero, Vector2Int.zero);
+            Interact(a, "Pond", InteractKind.Lake, "연못 (물수제비 · 말 씻기기)", PondLines, water.ToArray(), false, Vector2Int.zero, Vector2Int.zero);
             if (secret.x < 0) return;
             var it = Interact(a, "PondSecret", InteractKind.Search, "연못", PondLines, new[] { G(a, secret.x, secret.y) }, false, Vector2Int.zero, Vector2Int.zero);
             it.EditorSetParam((int)SecretId.Pond);
@@ -1445,6 +1450,8 @@ namespace HorseRanch.EditorTools
         {
             var sr = PlaceSprite(a.root, name, s, new Vector3(a.o.x + lx, a.o.y + ly + 0.05f, 0f), a.o.y + ly);
             if (block) BlockRect(a, Mathf.FloorToInt(lx), (int)ly, Mathf.FloorToInt(lx) + bw - 1, (int)ly + bh - 1);
+            // 밟고 지나갈 수 있는 소품은 같은 칸에 선 사람보다 뒤에 그림 (건초 위에 서면 사람이 가려지던 문제)
+            else sr.sortingOrder = YSort.Order(a.o.y + ly + 0.45f);
             return sr;
         }
 

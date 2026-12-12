@@ -165,14 +165,22 @@ namespace HorseRanch
             return ring = Spr(t, "fish_ring");
         }
 
-        /// <summary>낚은 것 그림 (0 장화, 1 붕어, 2 송어, 3 잉어, 4 메기, 5 황금 잉어)</summary>
+        /// <summary>낚은 것 그림 (번호 = RanchGame.FishNames). 몸 색 · 길이 · 무늬를 표로 바꿔 그림</summary>
         public static Sprite Fish(int kind)
         {
-            if (fish == null || fish[0] == null || fish[0].texture == null)
+            const int N = 17;
+            if (fish == null || fish.Length < N || fish[0] == null || fish[0].texture == null)
             {
-                fish = new Sprite[6];
-                Color32[] body = { C(0, 0, 0), C(150, 140, 96), C(150, 160, 170), C(196, 120, 60), C(90, 86, 80), C(240, 190, 40) };
-                for (int k = 0; k < 6; k++)
+                fish = new Sprite[N];
+                Color32[] body =
+                {
+                    C(0, 0, 0), C(150, 140, 96), C(150, 160, 170), C(196, 120, 60), C(90, 86, 80), C(240, 190, 40),
+                    C(170, 180, 190), C(200, 214, 224), C(170, 140, 70), C(70, 64, 50),
+                    C(120, 170, 200), C(196, 206, 218), C(96, 104, 116), C(220, 70, 50), C(70, 90, 140), C(230, 170, 30), C(150, 160, 210)
+                };
+                float[] lens = { 0, 12, 13, 12, 14, 12, 9, 10, 13, 15.5f, 13, 14, 15.5f, 14, 14, 14, 15.5f };
+                float[] hts = { 0, 6, 5.5f, 6, 6, 6, 4, 4, 6, 3.2f, 5.5f, 5.5f, 5, 7, 7, 6, 3.2f };
+                for (int k = 0; k < N; k++)
                 {
                     var t = Tex(36, 20, TextureWrapMode.Clamp);
                     if (k == 0)
@@ -182,19 +190,25 @@ namespace HorseRanch
                     }
                     else
                     {
-                        float len = k == 4 ? 14f : k == 2 ? 13f : 12f;
-                        Ellipse(t, 16, 10, len, 6f, body[k]);
-                        Ellipse(t, 16, 8, len - 3, 3f, Shade(body[k], 1.18f));    // 배
+                        Ellipse(t, 16, 10, lens[k], hts[k], body[k]);
+                        Ellipse(t, 16, 8, lens[k] - 3, Mathf.Max(1.5f, hts[k] * 0.5f), Shade(body[k], 1.18f));    // 배
                         for (int y = 3; y < 17; y++) { int w = 6 - Mathf.Abs(y - 10) / 2; Rect(t, 29, y, Mathf.Max(1, w), 1, Shade(body[k], 0.8f)); }   // 꼬리
                         Rect(t, 7, 11, 2, 2, C(20, 20, 20));            // 눈
-                        if (k == 2) for (int x = 10; x < 26; x += 3) t.SetPixel(x, 11, C(220, 110, 120));   // 송어 붉은 띠
-                        if (k == 4) { Rect(t, 2, 8, 4, 1, C(60, 56, 50)); Rect(t, 2, 12, 4, 1, C(60, 56, 50)); }   // 메기 수염
-                        if (k == 5) { t.SetPixel(14, 14, C(255, 255, 220)); t.SetPixel(20, 13, C(255, 255, 220)); }
+                        if (k == 2 || k == 10) for (int x = 10; x < 26; x += 3) t.SetPixel(x, 11, k == 10 ? C(240, 120, 190) : C(220, 110, 120));   // 송어 · 무지개송어 띠
+                        if (k == 10) for (int x = 11; x < 26; x += 3) t.SetPixel(x, 9, C(120, 220, 160));
+                        if (k == 4 || k == 15) { Rect(t, 2, 8, 4, 1, Shade(body[k], 0.6f)); Rect(t, 2, 12, 4, 1, Shade(body[k], 0.6f)); }   // 메기 수염
+                        if (k == 8) for (int x = 10; x < 24; x += 4) Rect(t, x, 9, 2, 3, C(90, 70, 40));      // 쏘가리 얼룩
+                        if (k == 12) for (int x = 9; x < 26; x += 3) t.SetPixel(x, 13, C(220, 220, 230));      // 철갑상어 비늘판
+                        if (k == 11 || k == 16) for (int x = 10; x < 26; x += 4) t.SetPixel(x, 12, C(255, 255, 255));   // 은빛 · 달빛 반짝
+                        if (k == 13) { Rect(t, 12, 15, 8, 2, C(250, 200, 60)); t.SetPixel(13, 17, C(250, 200, 60)); t.SetPixel(16, 17, C(250, 200, 60)); t.SetPixel(19, 17, C(250, 200, 60)); }   // 용왕 잉어 왕관
+                        if (k == 14) for (int x = 10; x < 26; x += 3) { t.SetPixel(x, 10, C(200, 210, 240)); t.SetPixel(x + 1, 8, C(200, 210, 240)); }   // 실러캔스 무늬
+                        if (k == 5 || k == 13 || k == 15) { t.SetPixel(14, 14, C(255, 255, 220)); t.SetPixel(20, 13, C(255, 255, 220)); }
                     }
+                    t.Apply();
                     fish[k] = Spr(t, "fish_" + k);
                 }
             }
-            return fish[Mathf.Clamp(kind, 0, 5)];
+            return fish[Mathf.Clamp(kind, 0, fish.Length - 1)];
         }
 
         private static Color32 Shade(Color32 c, float k)

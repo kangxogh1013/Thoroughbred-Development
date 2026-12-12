@@ -135,32 +135,133 @@ namespace HorseRanch
         // =====================================================================
         // 강가 낚시 (동쪽 길 끝)
         // =====================================================================
-        public static readonly string[] FishNames = { "장화", "붕어", "송어", "잉어", "메기", "황금 잉어" };
-        static readonly int[] FishPrice = { 0, 40, 110, 90, 160, 900 };
-        static readonly int[] FishWeight = { 6, 40, 18, 22, 11, 3 };
+        // 물고기 (등급 0 쓰레기, 1 흔함, 2 보통, 3 희귀, 4 전설)
+        public static readonly string[] FishNames = { "장화", "붕어", "송어", "잉어", "메기", "황금 잉어", "피라미", "빙어", "쏘가리", "뱀장어",
+            "무지개송어", "은빛 연어", "철갑상어", "용왕 잉어", "실러캔스", "황금 메기", "달빛 뱀장어" };
+        static readonly int[] FishPrice = { 0, 40, 110, 90, 160, 900, 25, 50, 220, 300, 450, 800, 1500, 6000, 9000, 1200, 1000 };
+        static readonly int[] FishWeight = { 8, 40, 18, 22, 11, 3, 30, 20, 9, 7, 4, 3, 2, 1, 1, 2, 2 };
+        public static readonly int[] FishTier = { 0, 1, 2, 1, 2, 3, 1, 1, 2, 2, 3, 3, 3, 4, 4, 3, 3 };
+        public static readonly string[] FishTierNames = { "잡동사니", "흔함", "보통", "희귀", "전설" };
+        // 낚싯대 · 미끼: 등급별 확률 배율 { 쓰레기, 흔함, 보통, 희귀, 전설 }
+        public static readonly string[] RodNames = { "맨손", "일반 낚싯대", "중급 낚싯대", "고급 낚싯대" };
+        public static readonly int[] RodPrices = { 0, 1500, 6000, 20000 };
+        static readonly float[][] RodTierMul =
+        {
+            new[] { 1f, 1f, 1f, 1f, 0f },
+            new[] { 1.6f, 1.25f, 0.6f, 0.25f, 0f },      // 일반: 흔한 물고기 위주, 전설은 못 낚음
+            new[] { 0.9f, 1f, 1.15f, 0.8f, 0.25f },      // 중급
+            new[] { 0.4f, 0.75f, 1.3f, 1.6f, 1f },       // 고급: 희귀 · 전설이 잘 걸림
+        };
+        public static readonly string[] BaitNames = { "떡밥", "지렁이", "새우 미끼" };
+        public static readonly int[] BaitPackPrices = { 100, 250, 600 };   // 5개 묶음
+        public const int BaitPack = 5;
+        static readonly float[][] BaitTierMul =
+        {
+            new[] { 0.7f, 1.4f, 1f, 1f, 1f },            // 떡밥: 흔한 물고기
+            new[] { 0.7f, 1f, 1.5f, 1.1f, 1f },          // 지렁이: 보통 물고기
+            new[] { 0.6f, 0.9f, 1.1f, 1.7f, 1.6f },      // 새우: 희귀 · 전설
+        };
+        public static string RodEffect(int rod)
+        {
+            switch (rod) { case 1: return "흔한 물고기가 잘 낚임"; case 2: return "보통 · 희귀 물고기도 낚임, 전설은 드묾"; case 3: return "희귀 · 전설 물고기가 잘 낚임"; default: return ""; }
+        }
+        public static string BaitEffect(int b)
+        {
+            switch (b) { case 0: return "흔한 물고기"; case 1: return "보통 물고기"; case 2: return "희귀 · 전설 물고기"; default: return ""; }
+        }
 
         public int FishValue(int kind) { return FishPrice[kind]; }
+        public bool HasRod { get { return State.fishRod > 0; } }
+        public bool FishSeen(int kind) { return (State.fishSeen & (1 << kind)) != 0; }
+        public int FishSpeciesSeen { get { int n = 0; for (int i = 1; i < FishNames.Length; i++) if (FishSeen(i)) n++; return n; } }
+
+        void EnsureFishingState()
+        {
+            EnsureOutdoorState();
+            if (State.bait == null || State.bait.Length < BaitNames.Length) { var b = State.bait ?? new int[0]; Array.Resize(ref b, BaitNames.Length); State.bait = b; }
+            if (State.baitSel >= BaitNames.Length) State.baitSel = -1;
+        }
+
+        public bool BuyRod(int rod)
+        {
+            if (rod <= State.fishRod || rod >= RodNames.Length) { RaiseToast("이미 더 좋은 낚싯대가 있습니다"); return false; }
+            if (State.gold < RodPrices[rod]) { RaiseToast("골드가 부족합니다"); return false; }
+            State.gold -= RodPrices[rod];
+            State.fishRod = rod;
+            AddLog("낚시점에서 " + RodNames[rod] + " 구매 (-" + Gold(RodPrices[rod]) + ")");
+            RaiseChanged();
+            return true;
+        }
+
+        public bool BuyBait(int type)
+        {
+            EnsureFishingState();
+            if (State.gold < BaitPackPrices[type]) { RaiseToast("골드가 부족합니다"); return false; }
+            State.gold -= BaitPackPrices[type];
+            State.bait[type] += BaitPack;
+            if (State.baitSel < 0) State.baitSel = type;
+            AddLog(BaitNames[type] + " " + BaitPack + "개 구매 (-" + Gold(BaitPackPrices[type]) + ")");
+            RaiseChanged();
+            return true;
+        }
+
+        public void SelectBait(int type) { EnsureFishingState(); State.baitSel = type; RaiseChanged(); }
+
+        /// <summary>지금 쓰는 미끼 (없거나 다 썼으면 -1)</summary>
+        public int ActiveBait { get { EnsureFishingState(); return State.baitSel >= 0 && State.bait[State.baitSel] > 0 ? State.baitSel : -1; } }
+
+        private int castBait = -1;
+
+        /// <summary>던지기: 낚싯대가 있어야 함. 시간이 흐르고 미끼 1개 사용</summary>
+        public bool BeginCast()
+        {
+            EnsureFishingState();
+            if (!HasRod) { RaiseToast("낚싯대가 없다. 강가 낚시점에서 사자"); return false; }
+            castBait = ActiveBait;
+            if (castBait >= 0) State.bait[castBait]--;
+            SpendFishingTime();
+            return true;
+        }
 
         /// <summary>한 번 던지기: 시간이 흐른다 (가게처럼 창이 열려 있으면 시계가 멈추므로 여기서 직접)</summary>
         public void SpendFishingTime() { State.clock = Math.Min(State.clock + FishingMinutesToday, ClockLimit); }
 
-        /// <summary>입질에 맞춰 당겼을 때: 잡은 물고기 종류 (비가 오면 메기 · 송어가 잘 잡힘)</summary>
+        /// <summary>입질에 맞춰 당겼을 때: 잡은 물고기 종류 (낚싯대 · 미끼 · 비에 따라 확률이 다름)</summary>
         public int CatchFish(int seedSalt)
         {
-            EnsureOutdoorState();
+            EnsureFishingState();
             var r = new Random(State.day * 4241 + State.fishCaught * 53 + seedSalt);
-            var w = (int[])FishWeight.Clone();
-            if (Weather == WeatherKind.Rain) { w[2] += 8; w[4] += 8; }
-            int total = 0;
-            for (int i = 0; i < w.Length; i++) total += w[i];
-            int roll = r.Next(total), kind = 0;
-            while (roll >= w[kind]) { roll -= w[kind]; kind++; }
+            var rodMul = RodTierMul[Math.Max(0, Math.Min(State.fishRod, RodTierMul.Length - 1))];
+            var w = new float[FishNames.Length];
+            float total = 0f;
+            for (int i = 0; i < w.Length; i++)
+            {
+                float v = FishWeight[i] * rodMul[FishTier[i]];
+                if (castBait >= 0) v *= BaitTierMul[castBait][FishTier[i]];
+                if (Weather == WeatherKind.Rain && (i == 2 || i == 4 || i == 9 || i == 16)) v += 6f;   // 비 오는 날: 송어 · 메기 · 뱀장어
+                w[i] = v; total += v;
+            }
+            double roll = r.NextDouble() * total;
+            int kind = 0;
+            while (kind < w.Length - 1 && roll >= w[kind]) { roll -= w[kind]; kind++; }
+            castBait = -1;
             State.fish[kind]++;
             State.fishCaught++;
+            bool first = kind > 0 && !FishSeen(kind);
+            State.fishSeen |= 1 << kind;
+            if (FishTier[kind] >= 3) AddLog("낚시: " + FishTierNames[FishTier[kind]] + " 물고기 「" + FishNames[kind] + "」을(를) 낚았다!");
+            else if (first) AddLog("낚시: 처음 보는 물고기 「" + FishNames[kind] + "」");
             CheckActivityFeats();
-            if (kind == FishNames.Length - 1) AddLog("강가에서 황금 잉어를 낚았다!");
+            CheckFishFeats(kind);
             RaiseChanged();
             return kind;
+        }
+
+        void CheckFishFeats(int kind)
+        {
+            if (FishTier[kind] >= 3 && !IsAchieved(AchievementId.RareFish)) Unlock(AchievementId.RareFish, null);
+            if (FishTier[kind] == 4 && !IsAchieved(AchievementId.LegendFish)) Unlock(AchievementId.LegendFish, null);
+            if (FishSpeciesSeen >= FishNames.Length - 1 && !IsAchieved(AchievementId.FishCollector)) Unlock(AchievementId.FishCollector, null);
         }
 
         public int FishStockValue()

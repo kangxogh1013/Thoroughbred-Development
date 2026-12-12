@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 96655474840cc6f419d4463dbd7c8c70, type: 3}
+  m_Name: Ach_24_RareFish
+  m_EditorClassIdentifier: Assembly-CSharp::HorseRanch.AchievementDefinitionSO
+  achievement:
+    id: 24
+    displayName: "\uD76C\uADC0\uC5B4 \uC0AC\uB0E5\uAFBC"
+    description: "\uD76C\uADC0 \uB4F1\uAE09 \uBB3C\uACE0\uAE30 \uB09A\uAE30"
+    rewardText: 5,000G
+    rewardGold: 5000
+    rewardTitle: 

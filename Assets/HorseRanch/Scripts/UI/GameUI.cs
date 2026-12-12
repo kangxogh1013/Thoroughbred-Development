@@ -78,7 +78,7 @@ namespace HorseRanch
         private string currentArea = "";
 
         /// <summary>지금 코드가 기대하는 씬 버전. 자동 생성 구조가 바뀔 때마다 올린다</summary>
-        public const int RequiredSceneVersion = 53;
+        public const int RequiredSceneVersion = 55;
         [Tooltip("이 씬을 만든 자동 생성 버전 (자동 생성이 채움). 코드보다 낮으면 Tools > HorseRanch > 전체 자동 생성을 다시 실행해야 함")]
         [SerializeField] private int sceneVersion;
         public int SceneVersion { get { return sceneVersion; } }
@@ -92,7 +92,7 @@ namespace HorseRanch
         {
             get
             {
-                bool busy = MemoOpen || openWindow >= 0 || dialogue.IsOpen || modal.IsOpen || race.IsPlaying || IsFading || search.IsOpen || title.IsOpen || settings.IsOpen || cutscene.IsOpen || inEnding || (cinema != null && cinema.Playing);
+                bool busy = MemoOpen || CardOpen || openWindow >= 0 || dialogue.IsOpen || modal.IsOpen || race.IsPlaying || IsFading || search.IsOpen || title.IsOpen || settings.IsOpen || cutscene.IsOpen || inEnding || (cinema != null && cinema.Playing);
                 if (busy) { lastBusyFrame = Time.frameCount; return true; }
                 // 대화를 E로 닫은 바로 그 프레임(과 다음 프레임)에 같은 E가 다시 말 걸기로 이어지지 않게
                 return Time.frameCount - lastBusyFrame <= 1;
@@ -547,7 +547,7 @@ namespace HorseRanch
         public void Interact(Interactable it, PlayerController p)
         {
             var npc = it.GetComponent<NpcController>();
-            if (npc != null) { npc.TalkTo(p.Mover.Cell, 4f); Game.NoteTalk(it.DisplayName); }   // 대화 · 사람 찾기 의뢰
+            if (npc != null) { npc.TalkTo(p.Mover.Cell, 4f); Game.NoteTalk(it.DisplayName); asideNpc = npc; }   // 대화 · 사람 찾기 의뢰, 대화 끝나면 비켜섬
             if (it.Kind != InteractKind.Door) audioManager.PlaySfx(SfxId.Click);
             var g = Game;
             if (LifeInteract(it, p)) return;   // 밤 영업 종료 · 마구간 말 · 의뢰 게시판 · 기록실 · 말 탄 채 벤치
@@ -915,7 +915,7 @@ namespace HorseRanch
 
         // ===== 게임 이벤트 =====
         private void OnToast(string message) { toast.Show(message, false); }
-        private void OnAchievement(AchievementDefinition a) { audioManager.PlaySfx(SfxId.Fanfare); toast.Show("업적 달성 · " + a.displayName + "  (J)", true); }
+        private void OnAchievement(AchievementDefinition a) { ShowAchievementCard(a, true); }   // 카드 팝업 (내용 · 보상 공개)
 
         private void OnTrainingEvent(int horseId, TrainingEventDefinition e)
         {

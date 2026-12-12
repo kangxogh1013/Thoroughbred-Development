@@ -13,6 +13,7 @@ namespace HorseRanch
         [Tooltip("NPC가 서 있으면 안 되는 칸 (울타리 출입문 등). 문 · 도착 칸 주변은 자동으로 추가")]
         [SerializeField] private Vector2Int[] keepClearCells;
         private readonly HashSet<Vector2Int> keepClear = new HashSet<Vector2Int>();
+        private readonly HashSet<Vector2Int> doorCells = new HashSet<Vector2Int>();
         private bool keepClearInit;
 
         private readonly Dictionary<Vector2Int, GridMover> occupants = new Dictionary<Vector2Int, GridMover>();
@@ -62,7 +63,7 @@ namespace HorseRanch
         {
             interactables[cell] = it;
             // 문: 문 칸 · 앞뒤 칸 · 들어가서 도착하는 칸 주변엔 NPC가 머물지 않게
-            if (it.Kind == InteractKind.Door) { AddClearAround(cell); AddClearAround(it.WarpCell); }
+            if (it.Kind == InteractKind.Door) { doorCells.Add(cell); AddClearAround(cell); AddClearAround(it.WarpCell); }
         }
 
         private void AddClearAround(Vector2Int c)
@@ -75,6 +76,9 @@ namespace HorseRanch
 #if UNITY_EDITOR
         public void EditorSetKeepClear(Vector2Int[] cells) { keepClearCells = cells; }
 #endif
+
+        /// <summary>문 칸 (NPC는 집에 들어갈 때 말고는 절대 서지 않음)</summary>
+        public bool IsDoor(Vector2Int cell) { return doorCells.Contains(cell); }
 
         /// <summary>NPC가 걸어 들어가면 안 되는 칸 (문 앞 · 출입구)</summary>
         public bool KeepClear(Vector2Int cell)

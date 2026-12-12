@@ -61,7 +61,7 @@ namespace HorseRanch
         // 말을 타고 다닐 수 있는 구역 (그 외 실내로 들어가면 말은 마구간으로 돌아감)
         private static readonly HashSet<string> RideAreas = new HashSet<string> { "목장 마을", "경기장", "깊은 숲", "마구간", "야생마 초원", "교배소" };
         // 밤 8시 이후 문 닫는 곳
-        private static bool ClosesAtNight(InteractKind k) { return k == InteractKind.Shop || k == InteractKind.Market || k == InteractKind.Bank || k == InteractKind.Breed || k == InteractKind.FurnitureShop; }
+        private static bool ClosesAtNight(InteractKind k) { return k == InteractKind.Shop || k == InteractKind.Market || k == InteractKind.Bank || k == InteractKind.Breed || k == InteractKind.FurnitureShop || k == InteractKind.FishShop; }
 
         // =====================================================================
         // 시간대
@@ -207,6 +207,7 @@ namespace HorseRanch
                 case InteractKind.Merchant: AskMerchant(it.DisplayName); return true;
                 case InteractKind.Fishing:
                     if (g.IsBedtime) return false;
+                    if (!g.HasRod) { dialogue.Show("강가 낚시터", "낚싯대가 없다. 바로 옆 낚시점에서 낚싯대를 사 오자.\n<size=80%><color=#566458>일반 · 중급 · 고급 낚싯대와 떡밥 같은 미끼를 팔아요.</color></size>"); return true; }
                     OpenWindow(WindowId.Fishing, "강가 낚시터");
                     return true;
                 case InteractKind.WildHorse: AskWildHorse(); return true;

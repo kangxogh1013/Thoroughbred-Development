@@ -49,13 +49,16 @@ namespace HorseRanch
             if (pauseTimer > 0f) { pauseTimer -= Time.deltaTime; return; }
             if (route != null) { StepRoute(); return; }
             if (stationary || mover.IsMoving) return;
+            var map = mover.Map;
+            // 문 앞 · 출입구에 서 있으면 기다리지 않고 바로 비켜남 (영역 밖이라도)
+            if (map != null && map.KeepClear(mover.Cell)) { StepAside(mover.Cell, true); return; }
             timer -= Time.deltaTime;
             if (timer > 0f) return;
             timer = UnityEngine.Random.Range(minWait, maxWait);
             var d = Dirs[UnityEngine.Random.Range(0, Dirs.Length)];
             var next = mover.Cell + d;
-            // 문 앞 · 울타리 출입구엔 들어가지 않음 (길 막기 방지). 이미 그런 칸에 서 있으면 비켜남
-            bool blockedSpot = mover.Map != null && mover.Map.KeepClear(next) && !mover.Map.KeepClear(mover.Cell);
+            // 문 칸 · 문 앞 · 울타리 출입구엔 들어가지 않음 (길 막기 방지)
+            bool blockedSpot = map != null && (map.KeepClear(next) || map.IsDoor(next));
             if (wanderArea.Contains(next) && !blockedSpot) mover.TryMove(d, false);
             else mover.Face(d);
         }
@@ -76,6 +79,28 @@ namespace HorseRanch
             var done = routeDone;
             route = null; routeDone = null;
             if (done != null) done();
+        }
+
+        /// <summary>
+        /// 옆으로 비켜서기 (대화가 끝났을 때 · 문 앞에 서 있을 때). avoid 칸(플레이어 자리)과 문 칸은 피하고,
+        /// 문 앞이 아닌 빈칸을 먼저 고른다. 가게 주인처럼 제자리 NPC는 움직이지 않음. 움직였으면 true
+        /// </summary>
+        public bool StepAside(Vector2Int avoid, bool anyArea = false)
+        {
+            if (stationary || route != null || mover.IsMoving || mover.Map == null) return false;
+            pauseTimer = 0f;
+            var map = mover.Map;
+            int start = UnityEngine.Random.Range(0, Dirs.Length);
+            for (int pass = 0; pass < 2; pass++)
+                for (int k = 0; k < Dirs.Length; k++)
+                {
+                    var d = Dirs[(start + k) % Dirs.Length];
+                    var next = mover.Cell + d;
+                    if (next == avoid || map.IsDoor(next) || !map.IsFree(next)) continue;
+                    if (pass == 0 && (map.KeepClear(next) || (!anyArea && !wanderArea.Contains(next)))) continue;   // 1차: 좋은 칸만
+                    if (mover.TryMove(d, false)) { timer = UnityEngine.Random.Range(minWait, maxWait); return true; }
+                }
+            return false;
         }
 
         /// <summary>대화 시작: 잠시 멈추고 플레이어를 바라봄</summary>

@@ -205,6 +205,9 @@ namespace HorseRanch
             }
             if (s.fish[0] > 0) sb.Append("<color=#566458>장화 x").Append(s.fish[0]).Append(" (팔 수 없음)</color>\n");
             if (n == 0 && s.fish[0] == 0) sb.Append("<color=#566458>아직 없음</color>\n");
+            int ab = Game.ActiveBait;
+            sb.Append("\n<size=85%><color=#566458>낚싯대: ").Append(RanchGame.RodNames[s.fishRod]).Append("  /  미끼: ")
+              .Append(ab >= 0 ? RanchGame.BaitNames[ab] + " " + s.bait[ab] + "개" : "없음").Append("  /  도감 ").Append(Game.FishSpeciesSeen).Append("/").Append(RanchGame.FishNames.Length - 1).Append("</color></size>");
             sb.Append("\n<size=85%><color=#566458>날씨: ").Append(RanchGame.WeatherNames[s.weather])
               .Append(Game.Weather == WeatherKind.Rain ? " - 비 오는 날은 송어 · 메기가 잘 물어요" : "").Append("\n한 번 던질 때마다 ").Append(Game.FishingMinutesToday).Append("분이 흐릅니다. 지금까지 ").Append(s.fishCaught).Append("마리</color></size>");
             bucketText.text = sb.ToString();
@@ -228,7 +231,7 @@ namespace HorseRanch
         {
             if (phase == Phase.Bite) { Pull(); return; }
             if (phase == Phase.Waiting) { Miss("너무 일찍 당겼다! 물고기가 도망갔다."); return; }
-            Game.SpendFishingTime();
+            if (!Game.BeginCast()) { SetState("낚싯대가 없다. 옆 낚시점에서 사 오자.", "", new Color(0.75f, 0.75f, 0.78f)); return; }
             phase = Phase.Waiting;
             fishImg.enabled = false; fishT = -1f;
             ShowRig(true);
@@ -245,12 +248,13 @@ namespace HorseRanch
         {
             int kind = Game.CatchFish(salt++);
             phase = Phase.Result;
-            bool gold = kind == RanchGame.FishNames.Length - 1;
+            int tier = RanchGame.FishTier[kind];
+            bool gold = tier >= 3;   // 희귀 · 전설
             if (audioManager != null) { audioManager.PlaySfx(SfxId.Reel, 0.8f); audioManager.PlaySfx(kind == 0 ? SfxId.Trash : SfxId.Splash); if (gold) audioManager.PlaySfx(SfxId.Fanfare); }
             ShowRig(false);
             fishImg.sprite = FishingArt.Fish(kind); fishImg.enabled = true; fishT = 0f;
             if (gold) flashT = 0f;
-            SetState(kind == 0 ? "…낡은 장화가 걸려 나왔다." : (gold ? "<color=#B8860B><b>황금 잉어다!!</b></color>" : "<b>" + RanchGame.FishNames[kind] + "</b>을(를) 낚았다! (" + Gold(Game.FishValue(kind)) + ")"),
+            SetState(kind == 0 ? "…낡은 장화가 걸려 나왔다." : (gold ? "<color=#B8860B><b>" + RanchGame.FishTierNames[tier] + " 물고기 " + RanchGame.FishNames[kind] + "!!</b></color> (" + Gold(Game.FishValue(kind)) + ")" : "<b>" + RanchGame.FishNames[kind] + "</b>을(를) 낚았다! (" + Gold(Game.FishValue(kind)) + ")"),
                 kind == 0 ? "장화" : RanchGame.FishNames[kind], gold ? new Color(1f, 0.86f, 0.4f) : new Color(0.7f, 0.9f, 0.7f));
             Refresh();
         }

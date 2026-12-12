@@ -52,7 +52,8 @@ namespace HorseRanch
         PastureHay,  // 방목장 건초 더미: 모든 말 먹이 주기
         HomeDesk,    // 집 책상: 메모 · 집 꾸미기
         FurnitureShop,// 가구점 주인: 가구 사기 (param = 진열 가구 번호, -1 = 주인)
-        Lake,        // 북쪽 연못: 낚시 · 물수제비 · 말 씻기기 · 살펴보기
+        Lake,        // 북쪽 연못: 물수제비 · 말 씻기기 · 살펴보기
+        FishShop,    // 강가 낚시점 주인: 낚싯대 · 미끼
     }
 
     /// <summary>

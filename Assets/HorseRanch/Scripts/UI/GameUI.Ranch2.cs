@@ -33,6 +33,7 @@ namespace HorseRanch
                     if (it.Param >= 0) AskBuyDisplay(it.Param); else AskFurnitureShop(it.DisplayName, 0);
                     return true;
                 case InteractKind.Lake: AskLake(it); return true;
+                case InteractKind.FishShop: AskFishShop(it.DisplayName); return true;
             }
             return false;
         }
@@ -346,8 +347,21 @@ namespace HorseRanch
         }
 
         /// <summary>Update에서: 메모장 · 집 꾸미기 Esc 처리 (true = 이번 프레임 처리함)</summary>
+        private NpcController asideNpc;   // 방금 말을 건 NPC: 대화가 끝나면 바로 옆 칸으로 비켜섬 (길 막기 방지)
+
         private bool UpdateRanch2()
         {
+            if (asideNpc != null && !dialogue.IsOpen && openWindow < 0 && !CardOpen)
+            {
+                if (asideNpc.isActiveAndEnabled) asideNpc.StepAside(player.Mover.Cell);
+                asideNpc = null;
+            }
+            if (CardOpen)
+            {
+                AnimateCard();
+                if (GameInput.Cancel || GameInput.Interact) CloseCard();
+                return true;
+            }
             if (MemoOpen)
             {
                 if (GameInput.Cancel) CloseMemo();
@@ -474,19 +488,14 @@ namespace HorseRanch
                 new ModalAction("그만두기", null));
         }
 
-        // ===== 연못 (마을의 유일한 호수) =====
+        // ===== 연못 (마을의 유일한 호수): 물수제비 · 말 씻기기 · 살펴보기 (낚시는 동쪽 강가 낚시터에서만) =====
         private void AskLake(Interactable it)
         {
             var g = Game;
             var b = g.Data.balance;
             var riding = g.RidingHorse;
             var opts = new List<ModalAction>();
-            opts.Add(new ModalAction("낚시하기", () =>
-            {
-                if (g.IsBedtime) { toast.Show("밤이 늦었다. 집에 가서 자자", false); return; }
-                OpenWindow(WindowId.Fishing, "연못 낚시");
-            }, ModalStyle.Primary));
-            opts.Add(new ModalAction("물수제비 뜨기 (오늘 " + g.SkipsLeft + "번 남음)", () => ThrowStone(it), ModalStyle.Normal, g.SkipsLeft > 0));
+            opts.Add(new ModalAction("물수제비 뜨기", () => ThrowStone(), ModalStyle.Primary, !stoneFlying));
             if (riding != null)
                 opts.Add(new ModalAction("「" + riding.name + "」 씻기기" + (g.WashedToday(riding) ? " (오늘 함)" : ""), () =>
                 {
@@ -496,23 +505,289 @@ namespace HorseRanch
                 }, ModalStyle.Normal, !g.WashedToday(riding)));
             opts.Add(new ModalAction("물속 살펴보기", () => AskSearch(it)));
             opts.Add(new ModalAction("그만두기", null));
-            dialogue.Show("연못", "맑은 연못이다. 물고기가 튀어 오르고 오리가 떠다닌다.\n<size=80%><color=#566458>물수제비 최고 기록: " + g.State.skipRecord + "번"
-                + (riding == null ? "  /  말을 타고 오면 씻길 수 있어요" : "") + "</color></size>", opts.ToArray());
+            dialogue.Show("연못", "맑은 연못이다. 오리가 떠다니고 물결이 잔잔하다.\n<size=80%><color=#566458>물수제비 최고 기록: " + g.State.skipRecord + "번 (던진 횟수 " + g.State.skipThrows + "번)"
+                + (riding == null ? "  /  말을 타고 오면 씻길 수 있어요" : "") + "\n낚시는 동쪽 강가 낚시터에서 할 수 있어요.</color></size>", opts.ToArray());
         }
 
-        private void ThrowStone(Interactable it)
+        // ----- 물수제비: 돌이 물 위를 통통 튀고 물결이 퍼지는 연출 -----
+        private bool stoneFlying;
+        private Sprite stoneSprite, rippleSprite, splashSprite;
+
+        private void ThrowStone()
         {
-            bool record; int reward;
-            int n = Game.SkipStone(out record, out reward);
-            if (n <= 0) { toast.Show("오늘은 팔이 아프다. 내일 다시 던지자", false); return; }
+            if (stoneFlying) return;
+            bool record;
+            int n = Game.SkipStone(out record);
+            StartCoroutine(StoneRoutine(n, record));
+        }
+
+        private System.Collections.IEnumerator StoneRoutine(int n, bool record)
+        {
+            stoneFlying = true;
+            EnsureStoneSprites();
+            Vector2 dir = player.Mover.Facing;
+            if (dir == Vector2.zero) dir = Vector2.up;
+            Vector3 pos = player.transform.position + new Vector3(dir.x * 0.4f, 0.55f + dir.y * 0.2f, 0f);
+            var stone = new GameObject("SkipStone").AddComponent<SpriteRenderer>();
+            stone.sprite = stoneSprite;
+            stone.sortingOrder = 30000;
+            audioManager.PlaySfx(SfxId.Cast, 0.5f);
+            float waterY = pos.y - 0.45f;   // 물 위 높이 (발밑 기준으로 살짝 아래)
+            Vector3 start = pos;
+            float hop = 1.1f, height = 0.75f, dur = 0.34f;
+            for (int i = 0; i <= n; i++)
+            {
+                // 한 번 날아서 물에 닿기 (마지막은 가라앉기)
+                Vector3 land = new Vector3(start.x + dir.x * hop, (dir.y != 0f ? start.y + dir.y * hop : waterY), 0f);
+                if (i == 0 && dir.y == 0f) land.y = waterY;
+                float t = 0f;
+                while (t < 1f)
+                {
+                    t += Time.deltaTime / dur;
+                    float u = Mathf.Clamp01(t);
+                    var p = Vector3.Lerp(start, land, u);
+                    p.y += Mathf.Sin(u * Mathf.PI) * height;
+                    stone.transform.position = p;
+                    stone.transform.Rotate(0f, 0f, 900f * Time.deltaTime);
+                    yield return null;
+                }
+                if (i == n) break;
+                SpawnRipple(land, 1f - i * 0.05f);
+                audioManager.PlaySfx(SfxId.Splash, Mathf.Max(0.15f, 0.55f - i * 0.04f));
+                start = land;
+                hop *= 0.8f; height *= 0.72f; dur = Mathf.Max(0.12f, dur * 0.85f);
+            }
+            // 마지막: 퐁당 가라앉음
+            SpawnRipple(stone.transform.position, 1.3f, true);
             audioManager.PlaySfx(SfxId.Splash, 0.6f);
-            var sb = new StringBuilder("납작한 돌을 낮게 던졌다... ");
-            for (int k = 0; k < n; k++) sb.Append(k == 0 ? "통" : " 통");
-            sb.Append("!\n<b>").Append(n).Append("번</b> 튀었다.");
-            if (record) sb.Append("  <color=#B8860B>새 기록! +").Append(RanchGame.Gold(reward)).Append("</color>");
-            dialogue.Show("물수제비", sb.ToString(),
-                new ModalAction("한 번 더 (" + Game.SkipsLeft + "번 남음)", () => ThrowStone(it), ModalStyle.Primary, Game.SkipsLeft > 0),
+            Destroy(stone.gameObject);
+            yield return new WaitForSeconds(0.35f);
+            stoneFlying = false;
+            string msg = "<b>" + n + "번</b> 튀었다!" + (record ? "  <color=#B8860B>새 기록!</color>" : "");
+            dialogue.Show("물수제비", msg + "\n<size=80%><color=#566458>최고 기록 " + Game.State.skipRecord + "번 / 던진 횟수 " + Game.State.skipThrows + "번</color></size>",
+                new ModalAction("한 번 더 던지기", ThrowStone, ModalStyle.Primary),
                 new ModalAction("그만두기", null));
         }
-}
+
+        private void SpawnRipple(Vector3 at, float scale, bool big = false)
+        {
+            var go = new GameObject("Ripple");
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = rippleSprite; sr.sortingOrder = 29990;
+            go.transform.position = at;
+            var sp = new GameObject("Splash").AddComponent<SpriteRenderer>();
+            sp.sprite = splashSprite; sp.sortingOrder = 29995;
+            sp.transform.position = at + new Vector3(0f, 0.08f, 0f);
+            StartCoroutine(RippleRoutine(sr, sp, scale * (big ? 1.4f : 1f)));
+        }
+
+        private System.Collections.IEnumerator RippleRoutine(SpriteRenderer ring, SpriteRenderer splash, float scale)
+        {
+            float t = 0f;
+            while (t < 1f)
+            {
+                t += Time.deltaTime / 0.8f;
+                float u = Mathf.Clamp01(t);
+                ring.transform.localScale = new Vector3(0.3f + u * 1.4f, 0.3f + u * 1.4f, 1f) * scale;
+                ring.color = new Color(1f, 1f, 1f, 1f - u);
+                splash.transform.localScale = Vector3.one * scale * (0.6f + u * 0.6f);
+                splash.color = new Color(1f, 1f, 1f, Mathf.Clamp01(1f - u * 2.2f));
+                splash.transform.position += new Vector3(0f, Time.deltaTime * 0.4f, 0f);
+                yield return null;
+            }
+            Destroy(ring.gameObject); Destroy(splash.gameObject);
+        }
+
+        /// <summary>돌 · 물결 고리 · 물보라 그림을 실행 중에 만든다 (32px = 1칸)</summary>
+        private void EnsureStoneSprites()
+        {
+            if (stoneSprite != null) return;
+            stoneSprite = MakeSprite(10, 7, (x, y) =>
+            {
+                float dx = (x - 4.5f) / 5f, dy = (y - 3f) / 3.5f; float d = dx * dx + dy * dy;
+                return d > 1f ? Color.clear : d > 0.65f ? new Color(0.25f, 0.24f, 0.24f) : y > 3 ? new Color(0.72f, 0.72f, 0.7f) : new Color(0.55f, 0.55f, 0.53f);
+            });
+            rippleSprite = MakeSprite(24, 10, (x, y) =>
+            {
+                float dx = (x - 11.5f) / 12f, dy = (y - 4.5f) / 5f; float d = Mathf.Sqrt(dx * dx + dy * dy);
+                return d > 0.78f && d < 1f ? new Color(0.9f, 0.97f, 1f, 0.95f) : Color.clear;
+            });
+            splashSprite = MakeSprite(12, 10, (x, y) =>
+            {
+                bool drop = (x == 2 && y >= 4 && y <= 6) || (x == 5 && y >= 5) || (x == 6 && y >= 6) || (x == 9 && y >= 3 && y <= 6) || (y <= 2 && x >= 3 && x <= 8);
+                return drop ? new Color(0.85f, 0.95f, 1f, 0.95f) : Color.clear;
+            });
+        }
+
+        private static Sprite MakeSprite(int w, int h, System.Func<int, int, Color> pix)
+        {
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) tex.SetPixel(x, y, pix(x, y));
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 32f);
+        }
+
+        // ===== 강가 낚시점 (낚싯대 · 미끼) =====
+        private void AskFishShop(string name)
+        {
+            var g = Game;
+            string bait = g.ActiveBait >= 0 ? RanchGame.BaitNames[g.ActiveBait] + " (" + g.State.bait[g.ActiveBait] + "개)" : "안 씀";
+            dialogue.Show(name, "어서 와! 좋은 낚싯대에 좋은 미끼면 귀한 녀석도 걸려들지.\n<size=80%><color=#566458>내 낚싯대: " + RanchGame.RodNames[g.State.fishRod] + "   /   미끼: " + bait
+                + "   /   도감 " + g.FishSpeciesSeen + "/" + (RanchGame.FishNames.Length - 1) + "종</color></size>",
+                new ModalAction("낚싯대 사기", () => AskRods(name), ModalStyle.Primary),
+                new ModalAction("미끼 사기", () => AskBaitShop(name)),
+                new ModalAction("쓸 미끼 고르기", () => AskBaitSelect(name)),
+                new ModalAction("물고기 도감 보기", () => ShowFishBook(name)),
+                new ModalAction("나가기", null));
+        }
+
+        private void AskRods(string name)
+        {
+            var g = Game;
+            var opts = new List<ModalAction>();
+            for (int r = 1; r < RanchGame.RodNames.Length; r++)
+            {
+                int rod = r;
+                bool owned = g.State.fishRod >= rod;
+                opts.Add(new ModalAction(RanchGame.RodNames[rod] + (owned ? " (가지고 있음)" : " " + RanchGame.Gold(RanchGame.RodPrices[rod])), () =>
+                {
+                    if (g.BuyRod(rod)) { audioManager.PlaySfx(SfxId.Coin); toast.Show(RanchGame.RodNames[rod] + " 구매! " + RanchGame.RodEffect(rod), true); }
+                    AskRods(name);
+                }, ModalStyle.Primary, !owned && g.State.gold >= RanchGame.RodPrices[rod]));
+            }
+            opts.Add(new ModalAction("돌아가기", () => AskFishShop(name)));
+            dialogue.Show(name, "낚싯대마다 잘 걸리는 물고기가 달라.\n<size=80%><color=#566458>일반: " + RanchGame.RodEffect(1) + "\n중급: " + RanchGame.RodEffect(2) + "\n고급: " + RanchGame.RodEffect(3) + "</color></size>", opts.ToArray());
+        }
+
+        private void AskBaitShop(string name)
+        {
+            var g = Game;
+            var opts = new List<ModalAction>();
+            for (int b = 0; b < RanchGame.BaitNames.Length; b++)
+            {
+                int bt = b;
+                opts.Add(new ModalAction(RanchGame.BaitNames[bt] + " " + RanchGame.BaitPack + "개 " + RanchGame.Gold(RanchGame.BaitPackPrices[bt]) + " (가진 것 " + g.State.bait[bt] + ")", () =>
+                {
+                    if (g.BuyBait(bt)) audioManager.PlaySfx(SfxId.Coin);
+                    AskBaitShop(name);
+                }, ModalStyle.Primary, g.State.gold >= RanchGame.BaitPackPrices[bt]));
+            }
+            opts.Add(new ModalAction("돌아가기", () => AskFishShop(name)));
+            dialogue.Show(name, "미끼는 한 번 던질 때마다 하나씩 써.\n<size=80%><color=#566458>떡밥: " + RanchGame.BaitEffect(0) + " / 지렁이: " + RanchGame.BaitEffect(1) + " / 새우 미끼: " + RanchGame.BaitEffect(2) + "</color></size>", opts.ToArray());
+        }
+
+        private void AskBaitSelect(string name)
+        {
+            var g = Game;
+            var opts = new List<ModalAction>();
+            opts.Add(new ModalAction("미끼 안 쓰기" + (g.State.baitSel < 0 ? " (지금)" : ""), () => { g.SelectBait(-1); AskFishShop(name); }));
+            for (int b = 0; b < RanchGame.BaitNames.Length; b++)
+            {
+                int bt = b;
+                opts.Add(new ModalAction(RanchGame.BaitNames[bt] + " (" + g.State.bait[bt] + "개)" + (g.State.baitSel == bt ? " (지금)" : ""), () => { g.SelectBait(bt); AskFishShop(name); }, ModalStyle.Normal, g.State.bait[bt] > 0));
+            }
+            opts.Add(new ModalAction("돌아가기", () => AskFishShop(name)));
+            dialogue.Show(name, "어떤 미끼를 쓸까?", opts.ToArray());
+        }
+
+        private void ShowFishBook(string name)
+        {
+            var g = Game;
+            var sb = new StringBuilder();
+            for (int i = 1; i < RanchGame.FishNames.Length; i++)
+            {
+                bool seen = g.FishSeen(i);
+                int tier = RanchGame.FishTier[i];
+                string col = tier == 4 ? "#B8860B" : tier == 3 ? "#7A3FA0" : "#3A4A3C";
+                sb.Append(seen ? "<color=" + col + ">" + RanchGame.FishNames[i] + "</color>" : "<color=#9AA39A>???</color>")
+                  .Append("<size=75%><color=#566458> ").Append(RanchGame.FishTierNames[tier]).Append("</color></size>")
+                  .Append(i % 4 == 0 ? "\n" : "   ");
+            }
+            dialogue.Show(name, "<size=85%>" + sb + "</size>", new ModalAction("돌아가기", () => AskFishShop(name)));
+        }
+
+        // ===== 업적 카드 팝업: 달성하면 카드 그림 + 내용 + 보상. Esc 또는 아무 곳이나 누르면 닫힘 =====
+        private GameObject cardRoot;
+        private Image cardImage;
+        private RectTransform cardRt;
+        private TextMeshProUGUI cardHeader, cardName, cardCategory, cardDesc, cardReward;
+        private readonly Queue<KeyValuePair<AchievementDefinition, bool>> cardQueue = new Queue<KeyValuePair<AchievementDefinition, bool>>();
+        private float cardAnim = -1f;
+        private int cardOpenFrame;
+        private bool CardOpen { get { return cardRoot != null && cardRoot.activeSelf; } }
+
+        public void Toast(string message) { toast.Show(message, false); }
+
+        /// <summary>업적 카드 보여 주기 (justUnlocked = 방금 달성)</summary>
+        public void ShowAchievementCard(AchievementDefinition a, bool justUnlocked)
+        {
+            if (a == null) return;
+            if (CardOpen) { cardQueue.Enqueue(new KeyValuePair<AchievementDefinition, bool>(a, justUnlocked)); return; }
+            if (cardRoot == null) BuildCardPopup();
+            var view = windows[(int)WindowId.Achievements].GetComponentInChildren<AchievementView>(true);
+            var sprite = view != null ? view.CardSprite(a.id) : null;
+            cardImage.sprite = sprite;
+            cardImage.color = sprite != null ? Color.white : new Color(0.3f, 0.28f, 0.26f);
+            cardHeader.text = justUnlocked ? "업적 달성!" : "업적 카드";
+            cardName.text = a.displayName;
+            cardCategory.text = RanchGame.CategoryNames[(int)RanchGame.CategoryOf(a.id)] + " 업적";
+            cardDesc.text = a.description;
+            cardReward.text = "보상: " + a.rewardText + (justUnlocked ? "  <color=#2A6A3D>(받음)</color>" : "");
+            cardRoot.transform.SetAsLastSibling();
+            cardRoot.SetActive(true);
+            cardAnim = 0f;
+            cardOpenFrame = Time.frameCount;
+            if (justUnlocked) audioManager.PlaySfx(SfxId.Fanfare);
+        }
+
+        private void CloseCard()
+        {
+            if (!CardOpen || Time.frameCount <= cardOpenFrame + 1) return;
+            cardRoot.SetActive(false);
+            if (cardQueue.Count > 0) { var n = cardQueue.Dequeue(); ShowAchievementCard(n.Key, n.Value); }
+        }
+
+        private void BuildCardPopup()
+        {
+            var parent = dialogue.transform.parent;
+            var font = dialogue.GetComponentInChildren<TMP_Text>(true).font;
+            cardRoot = new GameObject("AchievementCardPopup", typeof(RectTransform), typeof(Image), typeof(Button));
+            var rt = cardRoot.GetComponent<RectTransform>();
+            rt.SetParent(parent, false);
+            rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one; rt.offsetMin = rt.offsetMax = Vector2.zero;
+            var dim = cardRoot.GetComponent<Image>();
+            dim.color = new Color(0.05f, 0.05f, 0.08f, 0.82f);
+            cardRoot.GetComponent<Button>().onClick.AddListener(CloseCard);   // 아무 곳이나 누르면 닫힘
+
+            // 카드 그림 (450 x 630, 왼쪽)
+            cardRt = NewUi("Card", rt, new Vector2(450f, 630f), new Vector2(-300f, 0f));
+            cardImage = cardRt.gameObject.AddComponent<Image>();
+            cardImage.preserveAspect = true; cardImage.raycastTarget = false;
+            // 글 (오른쪽)
+            cardHeader = NewLabel("Header", rt, font, "업적 달성!", 54f, new Vector2(330f, 220f), new Vector2(720f, 80f));
+            cardHeader.color = new Color(1f, 0.82f, 0.35f); cardHeader.fontStyle = FontStyles.Bold;
+            cardName = NewLabel("Name", rt, font, "", 64f, new Vector2(330f, 120f), new Vector2(720f, 90f));
+            cardName.color = Color.white; cardName.fontStyle = FontStyles.Bold;
+            cardCategory = NewLabel("Category", rt, font, "", 28f, new Vector2(330f, 50f), new Vector2(720f, 40f));
+            cardCategory.color = new Color(0.75f, 0.8f, 0.85f);
+            cardDesc = NewLabel("Desc", rt, font, "", 32f, new Vector2(330f, -40f), new Vector2(720f, 110f));
+            cardDesc.color = new Color(0.93f, 0.93f, 0.9f);
+            cardReward = NewLabel("Reward", rt, font, "", 32f, new Vector2(330f, -150f), new Vector2(720f, 90f));
+            cardReward.color = new Color(1f, 0.85f, 0.45f);
+            var hint = NewLabel("Hint", rt, font, "Esc를 누르거나 아무 곳이나 클릭하면 닫혀요", 24f, new Vector2(0f, -440f), new Vector2(1200f, 40f));
+            hint.color = new Color(0.7f, 0.7f, 0.72f);
+            cardRoot.SetActive(false);
+        }
+
+        private void AnimateCard()
+        {
+            if (cardAnim < 0f || cardRt == null) return;
+            cardAnim += Time.unscaledDeltaTime / 0.45f;
+            float u = Mathf.Clamp01(cardAnim);
+            float e = 1f + 2.2f * Mathf.Pow(u - 1f, 3) + 1.2f * Mathf.Pow(u - 1f, 2);   // 살짝 튀어나오는 easing
+            cardRt.localScale = Vector3.one * Mathf.LerpUnclamped(0.5f, 1f, e);
+            cardRt.localRotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(-8f, 0f, u));
+            if (u >= 1f) cardAnim = -1f;
+        }
+    }
 }

@@ -1072,6 +1072,8 @@ namespace HorseRanch
                 case AchievementId.Pickpocket: State.luck += 5; break;          // 행운 영구 상승
                 case AchievementId.HiddenPeople: State.luck += 10; break;
                 case AchievementId.UnderLoser: State.luck += 5; break;
+                case AchievementId.SkipFive: if (State.bait == null || State.bait.Length < 3) State.bait = new int[3]; State.bait[0] += 10; break;   // 떡밥 10개
+                case AchievementId.SkipTen: if (State.bait == null || State.bait.Length < 3) State.bait = new int[3]; State.bait[2] += 5; break;    // 새우 미끼 5개
                 case AchievementId.HorseCollector:
                     var h = MakeHorse(true);
                     h.name = "명문혈통 " + h.name;

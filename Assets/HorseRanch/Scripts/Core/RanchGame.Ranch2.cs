@@ -385,28 +385,36 @@ namespace HorseRanch
             return true;
         }
 
-        public const int SkipsPerDay = 5;
-        public int SkipsLeft { get { return State.skipDay == State.day ? Math.Max(0, SkipsPerDay - State.skipsToday) : SkipsPerDay; } }
-
-        /// <summary>물수제비 던지기: 튄 횟수 (0이면 오늘은 더 못 던짐). 새 기록이면 보상</summary>
-        public int SkipStone(out bool record, out int reward)
+        /// <summary>물수제비 던지기 (횟수 제한 없음, 보상은 업적뿐): 튄 횟수. record = 최고 기록 경신</summary>
+        public int SkipStone(out bool record)
         {
-            record = false; reward = 0;
-            if (SkipsLeft <= 0) return 0;
-            if (State.skipDay != State.day) { State.skipDay = State.day; State.skipsToday = 0; }
-            State.skipsToday++;
-            // 대부분 1~5번, 가끔 크게 (최대 12)
+            record = false;
+            State.skipThrows++;
+            // 대부분 1~4번, 가끔 크게 (최대 15)
             double r = RngUtil.Next(rng);
-            int n = 1 + (int)(r * r * 11.99);
-            if (n > State.skipRecord)
-            {
-                record = State.skipRecord > 0;
-                if (record) { reward = n * B.skipRecordGold; State.gold += reward; }
-                State.skipRecord = n;
-            }
-            AddLog("물수제비 " + n + "번 튐" + (record ? " (새 기록! +" + Gold(reward) + ")" : ""));
+            int n = 1 + (int)(Math.Pow(r, 5) * 14.99);
+            if (n > State.skipRecord) { record = State.skipRecord > 0; State.skipRecord = n; }
+            if (n >= 5 && !IsAchieved(AchievementId.SkipFive)) Unlock(AchievementId.SkipFive, null);
+            if (n >= 10 && !IsAchieved(AchievementId.SkipTen)) Unlock(AchievementId.SkipTen, null);
             RaiseChanged();
             return n;
+        }
+
+        // ===== 업적 종류 =====
+        public static readonly string[] CategoryNames = { "경주", "목장", "도박", "탐험", "범죄", "낚시", "생활" };
+
+        public static AchievementCategory CategoryOf(AchievementId id)
+        {
+            switch (id)
+            {
+                case AchievementId.FirstWin: case AchievementId.SilverHorse: case AchievementId.MasterTrainer: case AchievementId.GrandSlam: return AchievementCategory.Race;
+                case AchievementId.HorseHunter: case AchievementId.HorseCollector: case AchievementId.DebtFree: case AchievementId.WildTamer: return AchievementCategory.Ranch;
+                case AchievementId.KingOfGamblers: case AchievementId.Longshot: case AchievementId.Jackpot: case AchievementId.UnderKing: case AchievementId.UnderLoser: return AchievementCategory.Gamble;
+                case AchievementId.HiddenMaster: case AchievementId.TreasureHunter: case AchievementId.HiddenPeople: return AchievementCategory.Explore;
+                case AchievementId.Pickpocket: case AchievementId.Lockpicker: case AchievementId.DoubleHeist: case AchievementId.JailBreak: return AchievementCategory.Crime;
+                case AchievementId.Angler: case AchievementId.RareFish: case AchievementId.FishCollector: case AchievementId.LegendFish: return AchievementCategory.Fishing;
+                default: return AchievementCategory.Life;
+            }
         }
 
         // ===== 가구 쓰기 =====

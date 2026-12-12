@@ -30,6 +30,7 @@ namespace HorseRanch.EditorTools
                 case "bld_barn": DrawBarn(px, nt, doorX); break;
                 case "bld_breed": DrawBreed(px, nt, doorX); break;
                 case "bld_furniture": DrawCottage(px, nt, doorX, roof, C(214, 176, 128), 1); break;
+                case "bld_fishhut": DrawCottage(px, nt, doorX, roof, C(176, 146, 104), 2); break;   // 낚시점
                 case "bld_tavern": DrawTavern(px, nt, doorX); break;
                 case "bld_cabin": DrawCabin(px, nt); break;
                 case "bld_home": DrawCottage(px, nt, doorX, roof, C(238, 222, 192), 0); break;

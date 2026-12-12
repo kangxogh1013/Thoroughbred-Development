@@ -830,29 +830,55 @@ namespace HorseRanch.EditorTools
         private static GameObject BuildAchievements(RectTransform content)
         {
             var panel = Stretch(NewRect("Panel_Achievement", content));
-            V(panel, 16f);
+            V(panel, 14f);
             var view = panel.gameObject.AddComponent<AchievementView>();
             WireView(view);
 
+            // 종류 탭 7개 (경주 · 목장 · 도박 · 탐험 · 범죄 · 낚시 · 생활)
+            var tabRow = NewRect("Tabs", panel);
+            LE(tabRow, -1f, 52f);
+            H(tabRow, 10f);
+            var tabs = new Button[RanchGame.CategoryNames.Length];
+            var tabLabels = new TMP_Text[tabs.Length];
+            for (int i = 0; i < tabs.Length; i++)
+            {
+                TextMeshProUGUI lab;
+                tabs[i] = Btn("Tab_" + i, tabRow, RanchGame.CategoryNames[i], UITheme.Panel2, Ink, 20f, out lab);
+                LE(tabs[i], 220f, 52f);
+                tabLabels[i] = lab;
+            }
+
+            // 카드 (한 종류 최대 5개, 한 줄): 위 상태 · 작은 카드 그림 · 이름 · 조건 · 보상
             var grid = NewRect("Grid", panel);
             LE(grid, -1f, -1f, -1f, 1f);
-            NewGrid(grid, new Vector2(296f, 156f), new Vector2(12f, 10f), 6);
-            var cards = new UIRow[RanchConst.AchievementCount];   // 22종 (6칸 x 4줄)
-            for (int i = 0; i < cards.Length; i++)
+            NewGrid(grid, new Vector2(340f, 590f), new Vector2(16f, 10f), 5);
+            const int Slots = 6;
+            var cards = new UIRow[Slots];
+            var thumbs = new Image[Slots];
+            var locks = new TMP_Text[Slots];
+            for (int i = 0; i < Slots; i++)
             {
                 var card = Panel("Ach_" + i, grid, UITheme.Panel);
-                V(card, 3f, 16, 16, 0, 10);
+                V(card, 6f, 16, 16, 0, 12);
+                var btn = card.gameObject.AddComponent<Button>();
+                btn.targetGraphic = card;
                 var strip = Img(NewRect("Strip", card.transform), UITheme.Line, true);
                 LE(strip, -1f, 6f);
-                var t0 = NewText("State", card.transform, "미달성", 13f, Mute, TextAlignmentOptions.MidlineLeft, true); LE(t0, -1f, 20f);
-                var t1 = NewText("Name", card.transform, "업적", 21f, Ink, TextAlignmentOptions.MidlineLeft, true); LE(t1, -1f, 28f);
-                var t2 = NewText("Desc", card.transform, "", 14f, Ink, TextAlignmentOptions.TopLeft); LE(t2, -1f, 40f);
-                var t3 = NewText("Reward", card.transform, "", 13f, UITheme.Accent, TextAlignmentOptions.MidlineLeft, true); LE(t3, -1f, 22f);
-                cards[i] = Row(card.gameObject, card, null, new TMP_Text[] { t0, t1, t2, t3 }, new[] { strip });
+                var t0 = NewText("State", card.transform, "미달성", 14f, Mute, TextAlignmentOptions.MidlineLeft, true); LE(t0, -1f, 22f);
+                var thumbRt = NewRect("Thumb", card.transform);
+                LE(thumbRt, -1f, 300f);
+                thumbs[i] = Img(thumbRt, new Color(0.27f, 0.25f, 0.24f), false, false);
+                thumbs[i].preserveAspect = true;
+                locks[i] = NewText("Lock", thumbRt, "?", 120f, new Color(0.85f, 0.82f, 0.76f), TextAlignmentOptions.Center, true);
+                Stretch((RectTransform)locks[i].transform);
+                var t1 = NewText("Name", card.transform, "업적", 24f, Ink, TextAlignmentOptions.MidlineLeft, true); LE(t1, -1f, 34f);
+                var t2 = NewText("Desc", card.transform, "", 16f, Ink, TextAlignmentOptions.TopLeft); LE(t2, -1f, 70f);
+                var t3 = NewText("Reward", card.transform, "", 15f, UITheme.Accent, TextAlignmentOptions.TopLeft); LE(t3, -1f, 50f);
+                cards[i] = Row(card.gameObject, card, btn, new TMP_Text[] { t0, t1, t2, t3 }, new[] { strip });
             }
 
             var bottom = NewRect("Bottom", panel);
-            LE(bottom, -1f, 60f);
+            LE(bottom, -1f, 56f);
             H(bottom, 12f);
             var summary = NewText("Summary", bottom, "", 18f, Mute);
             LE(summary, -1f, -1f, 1f);
@@ -860,9 +886,38 @@ namespace HorseRanch.EditorTools
             LE(reset, 220f);
 
             SetArr(view, "cards", cards);
+            SetArr(view, "thumbs", thumbs);
+            SetArr(view, "thumbLocks", locks);
+            SetArr(view, "tabs", tabs);
+            SetArr(view, "tabLabels", tabLabels);
+            SetArr(view, "cardSprites", LoadAchievementCards());
             Set(view, "summaryText", summary);
             Set(view, "resetButton", reset);
             return panel.gameObject;
+        }
+
+        /// <summary>업적 카드 그림 (Art/Achievements/ach_번호.png, Figma에서 만든 카드). 스프라이트로 가져오기 설정</summary>
+        private static Sprite[] LoadAchievementCards()
+        {
+            var list = new Sprite[RanchConst.AchievementCount];
+            for (int i = 0; i < list.Length; i++)
+            {
+                string path = "Assets/HorseRanch/Art/Achievements/ach_" + i + ".png";
+                var imp = AssetImporter.GetAtPath(path) as TextureImporter;
+                if (imp == null) continue;
+                if (imp.textureType != TextureImporterType.Sprite || imp.mipmapEnabled)
+                {
+                    imp.textureType = TextureImporterType.Sprite;
+                    imp.spriteImportMode = SpriteImportMode.Single;
+                    imp.mipmapEnabled = false;
+                    imp.filterMode = FilterMode.Bilinear;
+                    imp.textureCompression = TextureImporterCompression.Uncompressed;
+                    imp.maxTextureSize = 1024;
+                    imp.SaveAndReimport();
+                }
+                list[i] = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+            }
+            return list;
         }
 
         // =====================================================================

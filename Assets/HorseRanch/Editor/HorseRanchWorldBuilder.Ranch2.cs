@@ -98,6 +98,29 @@ namespace HorseRanch.EditorTools
         }
 
         // =====================================================================
+        // 낚시점 (14 x 9): 안쪽에 주인. 벽에 낚싯대 걸이, 어항, 미끼 통
+        // =====================================================================
+        static void BuildFishShop()
+        {
+            var a = NewArea("낚시점", FishO, 14, 9, 'w');
+            Walls(a);
+            Opening(a, 7, 0);
+            foreach (int x in new[] { 2, 4, 9, 11 }) Prop(a, "RodRack", furnitureSprites[15], x + 0.5f, 6, true);
+            Prop(a, "Tank", furnitureSprites[8], 12.5f, 3, true);
+            Prop(a, "Tank", furnitureSprites[8], 1.5f, 3, true);
+            Prop(a, "Plant", furnitureSprites[1], 1.5f, 1, true); Prop(a, "Plant", furnitureSprites[1], 12.5f, 1, true);
+            HayAt(a, 12, 5, -1);
+            Prop(a, "Counter", props["table"], 6f, 5, false, 2, 1); BlockRect(a, 6, 5, 7, 5);
+            PlaceSprite(a.root, "Frame", furnitureSprites[16], new Vector3(a.o.x + 7f, 7.5f, 0f), 7f);
+            // 주인은 계산대 앞에 서 있음 (계산대 뒤면 말을 걸 수 없음)
+            Npc(a, "FishShopKeeper", Looks.Town(6), 7, 4, Vector2Int.down, null, InteractKind.FishShop, "낚시점 주인",
+                "좋은 낚싯대에 좋은 미끼면 귀한 녀석도 걸려들지.");
+            Door(a, "Exit", G(a, 7, 0), TownO + new Vector2Int(88, 24), Vector2Int.down);
+            Label(a, "낚시점 주인", 7, 3.2f); Label(a, "출구", 7, 1.5f);
+            Finish(a);
+        }
+
+        // =====================================================================
         // 주민 집 꾸미기: 주민마다 어울리는 가구 5자리 (2,3) (12,4) (12,6) (8,7) (4,7), -1이면 빈 자리
         // =====================================================================
         static int[] residenceDecor;

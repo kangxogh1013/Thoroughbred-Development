@@ -39,7 +39,7 @@ namespace HorseRanch.EditorTools
                 MakeItem("Item_EnergyDrink", overwrite, ItemType.EnergyDrink, "에너지 드링크", 2000, "진행 중인 훈련 게이지 50% 단축"),
             };
 
-            // 업적 22종
+            // 업적 27종
             var achievements = new[]
             {
                 MakeAch(AchievementId.SilverHorse, overwrite, "콩의 말", "한 마리 말이 1위 없이 단거리·장거리에서 모두 2위 기록", "칭호 「만년 2등」 + 5,000G", 5000, "만년 2등"),
@@ -64,6 +64,11 @@ namespace HorseRanch.EditorTools
                 MakeAch(AchievementId.HiddenPeople, overwrite, "숨은 사람들", "도박 고수 · 전설의 괴도를 만나고 도둑까지 잡기", "행운 영구 +10 + 10,000G", 10000, ""),
                 MakeAch(AchievementId.UnderKing, overwrite, "지하의 왕", "지하 도박장에서 누적 100,000G 따기", "칭호 「지하의 왕」", 0, "지하의 왕"),
                 MakeAch(AchievementId.UnderLoser, overwrite, "탈탈 털림", "지하 도박장에서 누적 100,000G 잃기", "위로금 5,000G + 행운 영구 +5", 5000, "호구"),
+                MakeAch(AchievementId.SkipFive, overwrite, "물수제비 입문", "연못에서 물수제비 5번 이상 튕기기", "떡밥 10개", 0, ""),
+                MakeAch(AchievementId.SkipTen, overwrite, "물수제비 달인", "연못에서 물수제비 10번 이상 튕기기", "칭호 「물 위의 마법사」 + 새우 미끼 5개", 0, "물 위의 마법사"),
+                MakeAch(AchievementId.RareFish, overwrite, "희귀어 사냥꾼", "희귀 등급 물고기 낚기", "5,000G", 5000, ""),
+                MakeAch(AchievementId.FishCollector, overwrite, "물고기 도감", "강에 사는 물고기 16종을 모두 낚기", "칭호 「어류학자」 + 20,000G", 20000, "어류학자"),
+                MakeAch(AchievementId.LegendFish, overwrite, "전설의 낚시꾼", "전설 등급 물고기 낚기 (고급 낚싯대 추천)", "칭호 「전설의 낚시꾼」 + 30,000G", 30000, "전설의 낚시꾼"),
             };
 
             var db = GetOrCreate<GameDatabaseSO>(HorseRanchPaths.Data + "/GameDatabase.asset", out created);

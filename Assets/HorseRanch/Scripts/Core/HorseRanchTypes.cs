@@ -9,7 +9,10 @@ namespace HorseRanch
     public enum ItemType { Medicine = 0, Nutrient = 1, EnergyDrink = 2 }
     public enum BetType { Win = 0, Place = 1, Quinella = 2, Exacta = 3, Trio = 4, Trifecta = 5 }
     public enum AchievementId { SilverHorse = 0, KingOfGamblers = 1, HorseHunter = 2, HorseCollector = 3, FirstWin = 4, Longshot = 5, MasterTrainer = 6, GrandSlam = 7, HiddenMaster = 8, TreasureHunter = 9, CleanTown = 10, DebtFree = 11,
-        Pickpocket = 12, Lockpicker = 13, DoubleHeist = 14, JailBreak = 15, Angler = 16, WildTamer = 17, Jackpot = 18, HiddenPeople = 19, UnderKing = 20, UnderLoser = 21 }
+        Pickpocket = 12, Lockpicker = 13, DoubleHeist = 14, JailBreak = 15, Angler = 16, WildTamer = 17, Jackpot = 18, HiddenPeople = 19, UnderKing = 20, UnderLoser = 21,
+        SkipFive = 22, SkipTen = 23, RareFish = 24, FishCollector = 25, LegendFish = 26 }
+    /// <summary>업적 종류 (업적 창 탭)</summary>
+    public enum AchievementCategory { Race = 0, Ranch = 1, Gamble = 2, Explore = 3, Crime = 4, Fishing = 5, Life = 6 }
     public enum TrainResult { Started, NotFound, Busy, Retired, NeedsConfirm, Died }
     public enum NoticeTone { Normal = 0, Good = 1, Bad = 2 }
     public enum TicketStatus { Pending = 0, Won = 1, Lost = 2 }
@@ -40,7 +43,7 @@ namespace HorseRanch
         public const int StatCount = 6;
         public const int RunnerCount = 8;
         public const int BetTypeCount = 6;
-        public const int AchievementCount = 22;
+        public const int AchievementCount = 27;
         public const int FacilityCount = 3;
         public const int FreeKindCount = 4;
         public const int ItemCount = 3;
@@ -623,6 +626,11 @@ namespace HorseRanch
         public int merchantBought;                  // 오늘 상인에게 산 것 (비트)
         public int[] fish = new int[6];             // 물고기 종류별 마릿수
         public int fishCaught;
+        [Tooltip("낚싯대 등급 (0 = 없음, 1 일반, 2 중급, 3 고급)")] public int fishRod;
+        [Tooltip("미끼 개수 (0 떡밥, 1 지렁이, 2 새우 미끼)")] public int[] bait = new int[3];
+        [Tooltip("쓰는 미끼 (-1 = 안 씀)")] public int baitSel = -1;
+        [Tooltip("한 번이라도 낚은 물고기 종류 (비트)")] public int fishSeen;
+        [Tooltip("물수제비 던진 횟수")] public int skipThrows;
         public int wildGoneDay = -1;                // 야생마가 달아났거나 길들인 날
         public int wildTamed;
 
