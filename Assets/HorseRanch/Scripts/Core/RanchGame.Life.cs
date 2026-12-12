@@ -13,6 +13,8 @@ namespace HorseRanch
         void EnsureLifeState()
         {
             if (State.requests == null) State.requests = new List<RequestData>();
+            EnsureFurniture();
+            foreach (var rq in State.requests) if (rq.talked == null) rq.talked = new List<string>();
             if (State.records == null) State.records = new List<RaceRecord>();
             if (State.trackRecords == null) State.trackRecords = new List<RaceRecord>();
             if (State.clock < B.dayStartMinute || State.clock >= B.dayStartMinute + 1440) State.clock = B.dayStartMinute;
@@ -131,8 +133,15 @@ namespace HorseRanch
             float best = 0f, bestStat = 0f;
             for (int i = 0; i < State.horses.Count; i++) best = Math.Max(best, State.horses[i].Total);
 
-            var type = (RequestType)rng.Next(5);
+            var type = (RequestType)rng.Next(8);
+            // 초반(3일차까지)엔 마을 사람들과 대화하는 의뢰를 하나는 꼭
+            if (State.day <= 3 && !HasOffer(RequestType.TalkNpcs)) type = RequestType.TalkNpcs;
             r.type = (int)type;
+            if (MakeNewRequest(r, type, baseReward))
+            {
+                if (rng.Next(10) < 2) { r.rewardItem = rng.Next(RanchConst.ItemCount); r.reward = r.reward * 6 / 10 / 10 * 10; }
+                return r;
+            }
             switch (type)
             {
                 case RequestType.Deliver:
@@ -185,6 +194,8 @@ namespace HorseRanch
             return r;
         }
 
+        bool HasOffer(RequestType t) { foreach (var q in State.requests) if (q.type == (int)t) return true; return false; }
+
         /// <summary>게시판에 붙는 한 줄 제목</summary>
         public string RequestTitle(RequestData r)
         {
@@ -194,6 +205,9 @@ namespace HorseRanch
                 case RequestType.Trash: return "쓰레기 " + r.amount + "개 버리기";
                 case RequestType.ShowHorse: return (r.param < 0 ? "능력 총합 " : Data.stats[r.param].displayName + " ") + r.amount + " 이상인 말 타고 오기";
                 case RequestType.RaceTop3: return "경주에서 3착 안에 들기";
+                case RequestType.TalkNpcs: return "마을 사람 " + r.amount + "명과 이야기하기";
+                case RequestType.CatchFish: return "물고기 " + r.amount + "마리 잡기";
+                case RequestType.FindNpc: return r.target + " 찾아가 편지 전하기";
                 default: return "마권 한 번 적중시키기";
             }
         }
@@ -217,6 +231,8 @@ namespace HorseRanch
                 case RequestType.Deliver: return Math.Min(State.items[r.param], r.amount) + "/" + r.amount;
                 case RequestType.Trash: return Math.Min(State.trashDisposed - r.baseline, r.amount) + "/" + r.amount;
                 case RequestType.ShowHorse: return RidingHorse != null ? "타는 말 " + HorseValue(RidingHorse, r) : "말을 타고 오세요";
+                case RequestType.TalkNpcs: return r.talked.Count + "/" + r.amount;
+                case RequestType.CatchFish: return Math.Min(State.fishCaught - r.baseline, r.amount) + "/" + r.amount;
                 default: return r.progress > 0 ? "완료" : "아직";
             }
         }
@@ -231,6 +247,8 @@ namespace HorseRanch
                 case RequestType.Deliver: return State.items[r.param] >= r.amount;
                 case RequestType.Trash: return State.trashDisposed - r.baseline >= r.amount;
                 case RequestType.ShowHorse: return RidingHorse != null && HorseValue(RidingHorse, r) >= r.amount;
+                case RequestType.TalkNpcs: return r.talked.Count >= r.amount;
+                case RequestType.CatchFish: return State.fishCaught - r.baseline >= r.amount;
                 default: return r.progress > 0;
             }
         }
@@ -242,8 +260,9 @@ namespace HorseRanch
             if (ActiveRequestCount >= B.requestMaxActive) { RaiseToast("의뢰는 동시에 " + B.requestMaxActive + "개까지 맡을 수 있습니다"); return false; }
             r.accepted = true;
             r.deadline = State.day + B.requestDays - 1;
-            r.baseline = State.trashDisposed;
+            r.baseline = r.type == (int)RequestType.CatchFish ? State.fishCaught : State.trashDisposed;
             r.progress = 0;
+            r.talked.Clear();
             AddLog("의뢰 수락: " + r.giver + " - " + RequestTitle(r));
             RaiseChanged();
             return true;
@@ -338,7 +357,7 @@ namespace HorseRanch
             {
                 if (State.ridingId == 0) return null;
                 var h = FindHorse(State.ridingId);
-                if (h == null || h.IsTraining || h.injury > 0) { State.ridingId = 0; return null; }
+                if (h == null || (h.IsTraining && !trainRiding) || h.injury > 0 || AtBreedBarn(h)) { State.ridingId = 0; ClearTrainRide(); return null; }
                 return h;
             }
         }
@@ -349,6 +368,8 @@ namespace HorseRanch
             if (h == null) reason = "말이 없습니다";
             else if (h.IsTraining) reason = "훈련장에 가 있는 말입니다";
             else if (h.injury > 0) reason = "다친 말은 탈 수 없습니다";
+            else if (IsFoal(h)) reason = "아직 어린 망아지라 탈 수 없습니다 (교배소에서 자라는 중)";
+            else if (InBreedRoom(h)) reason = "교배소 교배실에 있는 말입니다";
             return reason == null;
         }
 
@@ -357,6 +378,7 @@ namespace HorseRanch
             var h = FindHorse(horseId);
             string why;
             if (!CanRide(h, out why)) { RaiseToast(why); return false; }
+            ClearTrainRide();
             State.ridingId = h.id;
             RaiseChanged();
             return true;
@@ -366,6 +388,7 @@ namespace HorseRanch
         {
             if (State.ridingId == 0) return;
             State.ridingId = 0;
+            ClearTrainRide();
             RaiseChanged();
         }
 

@@ -102,6 +102,7 @@ MonoBehaviour:
     latePenalty: 3000
     maxMissedPayments: 3
     freeBetMax: 1000
+    demoGrant: 50000
     facilityPrices: 983a00003075000060ea0000
     gearGainPerLevel: 0.15
     roomRecoveryPerLevel: 8
@@ -117,7 +118,7 @@ MonoBehaviour:
     lateMinute: 1440
     passOutMinute: 1560
     oversleepMinute: 480
-    minutesPerSecond: 4
+    minutesPerSecond: 10
     requestOffers: 3
     requestMaxActive: 2
     requestDays: 3

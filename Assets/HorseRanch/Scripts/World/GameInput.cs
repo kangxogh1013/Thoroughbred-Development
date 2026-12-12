@@ -51,6 +51,8 @@ namespace HorseRanch
                 if (k.digit2Key.wasPressedThisFrame) return 2;
                 if (k.digit3Key.wasPressedThisFrame) return 3;
                 if (k.digit4Key.wasPressedThisFrame) return 4;
+                if (k.digit5Key.wasPressedThisFrame) return 5;
+                if (k.digit6Key.wasPressedThisFrame) return 6;
                 return 0;
             }
         }
@@ -86,6 +88,8 @@ namespace HorseRanch
                 if (Input.GetKeyDown(KeyCode.Alpha2)) return 2;
                 if (Input.GetKeyDown(KeyCode.Alpha3)) return 3;
                 if (Input.GetKeyDown(KeyCode.Alpha4)) return 4;
+                if (Input.GetKeyDown(KeyCode.Alpha5)) return 5;
+                if (Input.GetKeyDown(KeyCode.Alpha6)) return 6;
                 return 0;
             }
         }

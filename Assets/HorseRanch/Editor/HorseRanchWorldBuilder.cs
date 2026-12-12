@@ -38,7 +38,7 @@ namespace HorseRanch.EditorTools
     /// 쯔꾸르식 맵 11구역: 마을(96×66), 마권 도박장, 경기장(100×32, 8레인 트랙), 상점, 집, 마구간, 주민 집 4채, 시장.
     /// 모든 구역은 전역 타일 좌표 하나를 공유하고 x로 100칸 이상 떨어져 있다 (문을 밟으면 순간이동).
     /// </summary>
-    public static class HorseRanchWorldBuilder
+    public static partial class HorseRanchWorldBuilder
     {
         // 구역 원점 (전역 타일)
         static readonly Vector2Int TownO = new Vector2Int(0, 0), HallO = new Vector2Int(200, 0), StadiumO = new Vector2Int(300, 0),
@@ -46,10 +46,13 @@ namespace HorseRanch.EditorTools
             HouseAO = new Vector2Int(800, 0), HouseBO = new Vector2Int(900, 0), HouseCO = new Vector2Int(1000, 0), HouseDO = new Vector2Int(1100, 0),
             MarketO = new Vector2Int(1200, 0), BankO = new Vector2Int(1300, 0), ForestO = new Vector2Int(1400, 0),
             MeadowO = new Vector2Int(1500, 0), BlackO = new Vector2Int(1600, 0), TavernO = new Vector2Int(1720, 0), CabinO = new Vector2Int(1820, 0),
-            MazeO = new Vector2Int(1900, 0), JailO = new Vector2Int(2000, 0);
+            MazeO = new Vector2Int(1900, 0), JailO = new Vector2Int(2000, 0), BreedO = new Vector2Int(2100, 0), FurnO = new Vector2Int(2200, 0);
         // 작은 실내도 카메라 화면(가로 약 28칸)보다 훨씬 멀리 떨어뜨려 옆 구역이 비쳐 보이지 않게 한다
 
         static WorldMap map;
+        static Sprite[] furnitureSprites;   // 가구 그림 (번호 = RanchGame.FurnitureNames)
+        static readonly List<Vector2Int> keepClearCells = new List<Vector2Int>();        // NPC가 서면 안 되는 칸 (울타리 출입구)
+        static readonly List<FacilityVisuals.Stage> facilityStages = new List<FacilityVisuals.Stage>();   // 시설 공사 단계별 장식
         static Transform worldRoot;
         static TMP_FontAsset font;
         static HorseRanchArt horseArt;
@@ -84,7 +87,7 @@ namespace HorseRanch.EditorTools
         public static WorldBuildResult Build(RanchGameRunner gameRunner, HorseRanchArt art, TMP_FontAsset tmpFont)
         {
             runner = gameRunner; horseArt = art; font = tmpFont;
-            areas.Clear(); props.Clear(); placedNpcs.Clear(); npcCount = 0; builtAreas.Clear(); nightGlows.Clear();
+            areas.Clear(); props.Clear(); placedNpcs.Clear(); npcCount = 0; builtAreas.Clear(); nightGlows.Clear(); keepClearCells.Clear(); facilityStages.Clear();
             worldRoot = new GameObject("World").transform;
             map = worldRoot.gameObject.AddComponent<WorldMap>();
 
@@ -92,6 +95,9 @@ namespace HorseRanch.EditorTools
             props["tree"] = Tree("prop_tree");
             for (int v = 0; v < 3; v++) props["grass" + v] = GrassTuft("prop_grass" + v, v);
             props["shadow_strip"] = ShadowStrip("fx_shadow_strip");
+            props["hurdle"] = Hurdle("prop_hurdle");
+            furnitureSprites = new Sprite[FurnitureCount];
+            for (int f = 0; f < FurnitureCount; f++) furnitureSprites[f] = Furniture(f);
             props["lamp"] = Lamp("prop_lamp");
             props["glow"] = Glow("fx_glow", 64);
             props["slot"] = SlotMachine("prop_slot");
@@ -122,6 +128,8 @@ namespace HorseRanch.EditorTools
             BuildMarket();
             BuildBank();
             BuildTavern();
+            BuildBreedBarn();
+            BuildFurnitureShop();
             BuildCabin();
             BuildMaze();
             BuildJail(result);
@@ -139,6 +147,8 @@ namespace HorseRanch.EditorTools
             result.merchant = merchantCamp;
 
             UIFactory.SetArr(map, "areas", areas.ToArray());
+            map.EditorSetKeepClear(keepClearCells.ToArray());
+            worldRoot.gameObject.AddComponent<FacilityVisuals>().EditorSetup(runner, facilityStages.ToArray());
 
             // 플레이어
             var pm = Character("Player", Looks.Player, result.spawn, Vector2Int.down, 5.5f);
@@ -226,7 +236,7 @@ namespace HorseRanch.EditorTools
                 }
             int[,] trees =
             {
-                { 14, 50 }, { 16, 56 }, { 24, 54 }, { 50, 52 }, { 52, 58 }, { 70, 54 }, { 76, 58 }, { 84, 56 }, { 60, 58 }, { 10, 58 },
+                { 14, 50 }, { 16, 56 }, { 24, 54 }, { 50, 52 }, { 52, 58 }, { 70, 54 }, { 78, 61 }, { 84, 56 }, { 60, 58 }, { 10, 58 },
                 { 4, 48 }, { 26, 60 }, { 36, 48 }, { 24, 8 }, { 24, 14 }, { 44, 10 }, { 44, 20 }, { 50, 6 }, { 61, 24 }, { 64, 6 },
                 { 4, 26 }, { 18, 24 }, { 37, 21 }, { 56, 21 }, { 92, 36 }, { 70, 36 }, { 15, 48 },
             };
@@ -254,28 +264,59 @@ namespace HorseRanch.EditorTools
             Fill(a, 8, 49, 45, 49, 'r'); Fill(a, 8, 50, 8, 51, 'r'); Fill(a, 28, 50, 28, 51, 'r');      // 북쪽 골목
             Fill(a, 48, 49, 66, 49, 'r');
             // 시장 (광장 북쪽)
-            var marketDoor = BuildingAt(a, "bld_market", "시장", 25, 40, 9, 6, 6, C(220, 140, 50), C(244, 232, 206), C(140, 90, 50));
+            // 시장 (경기장 북쪽으로 옮김: 북쪽 건물 줄이 너무 붙어 있어서)
+            var marketDoor = BuildingAt(a, "bld_market", "시장", 74, 52, 9, 6, 6, C(220, 140, 50), C(244, 232, 206), C(140, 90, 50));
             Door(a, "Door_Market", marketDoor, MarketO + new Vector2Int(11, 1), Vector2Int.up);
-            Fill(a, 31, 32, 31, 39, 'r');
+            Fill(a, 80, 51, 89, 51, 'r');
+            // 시장이 있던 자리: 작은 꽃밭 + 벤치
+            Fill(a, 26, 41, 32, 43, 'k'); BenchAt(a, 29, 42);
 
             // 연못 (북쪽)
             Fill(a, 33, 51, 45, 59, 'k');
             Fill(a, 34, 52, 44, 58, 'v');
             BlockRect(a, 34, 52, 44, 58);
-            Pond(a, 34, 52, 44, 58, new Vector2Int(44, 52));                // 오른쪽 아래 구석 물속에 금화 주머니
+            Pond(a, 34, 52, 44, 58, new Vector2Int(44, 52));                // 오른쪽 아래 구석 물속에 금화 주머니 (마을의 유일한 호수: 낚시 · 물수제비 · 말 씻기기)
             BenchAt(a, 39, 50); BenchAt(a, 46, 55);
 
             // ===== 남쪽: 목장 + 마구간 =====
             FenceRect(a, 4, 4, 22, 18);
-            Prop(a, "Hay", props["hay"], 8.5f, 7, false); Prop(a, "Hay", props["hay"], 18.5f, 14, false); Prop(a, "Hay", props["hay"], 12.5f, 11, false);
-            AddPaddockHorses(new Rect(5.6f, 5.6f, 15.8f, 11.6f));
+            OpenFence(a, 4, 4, 22, 18, 13, 14);   // 방목장 안은 걸어 다닐 수 있음 (위쪽 문)
+            Prop(a, "Hay", props["hay"], 8.5f, 7, false); Prop(a, "Hay", props["hay"], 18.5f, 14, false);
+            Prop(a, "Hay", props["hay"], 12.5f, 11, true);
+            Interact(a, "PastureHay", InteractKind.PastureHay, "건초 더미 (말들에게 먹이 주기)", null, new[] { G(a, 12, 11) }, false, Vector2Int.zero, Vector2Int.zero);
+            Fill(a, 13, 19, 14, 19, 'r');
+            AddRanchHorses("PaddockHorses", PaddockHorses.Mode.Pasture, new RectInt(5, 5, 16, 12), null, 8);
+            foreach (var gc in new[] { new Vector2Int(13, 17), new Vector2Int(14, 17), new Vector2Int(13, 18), new Vector2Int(14, 18), new Vector2Int(13, 19), new Vector2Int(14, 19) }) keepClearCells.Add(gc);
+            // 목초지 확장 단계 장식: 1 소금 핥이 / 2 건초 더 / 3 마차
+            Stage(FacilityId.Pasture, 1, Prop(a, "Up_Salt", props["salt"], 7.5f, 15, false).gameObject);
+            Stage(FacilityId.Pasture, 2, Prop(a, "Up_Hay", props["hay"], 19.5f, 6, false).gameObject);
+            Stage(FacilityId.Pasture, 3, Prop(a, "Up_Wagon", props["wagon"], 18.5f, 16, false).gameObject);
             var barnDoor = BuildingAt(a, "bld_barn", "마구간", 6, 21, 7, 5, 3, C(150, 60, 50), C(186, 140, 96), C(96, 64, 40));
+            // 마구간 개량 단계마다 외관 덧그림 (1 꽃상자 · 등불 / 2 새 처마 · 환기탑 / 3 금빛 문장 · 돌 기단 · 깃발)
+            for (int lv = 1; lv <= 3; lv++)
+            {
+                var up = PlaceSprite(a.root, "bld_barn_up" + lv, BarnUpgrade(lv, 3), new Vector3(6f, 21f, 0f), 21f);
+                up.sortingOrder += 2 + lv;
+                Stage(FacilityId.StableRoom, lv, up.gameObject);
+            }
             Door(a, "Door_Barn", barnDoor, BarnO + new Vector2Int(12, 1), Vector2Int.up);
             Sign(a.root, "목장", new Vector3(13.5f, 19.4f, 0f), 1.6f, 200, 4.2f);
 
             // 훈련장
             FenceRect(a, 26, 4, 40, 18);
             Fill(a, 27, 5, 39, 17, 'd'); Fill(a, 29, 7, 37, 15, 'g');
+            OpenFence(a, 26, 4, 40, 18, 35, 35);
+            Fill(a, 35, 19, 35, 19, 'r');   // 훈련장 안에 들어가 같이 훈련
+            Prop(a, "Hurdle", props["hurdle"], 33.5f, 11, true);
+            // 훈련 장비 단계 장식: 1 · 2 허들 추가 / 3 출발 깃대
+            Stage(FacilityId.TrainingGear, 1, Prop(a, "Up_Hurdle1", props["hurdle"], 31.5f, 9, false).gameObject);
+            Stage(FacilityId.TrainingGear, 2, Prop(a, "Up_Hurdle2", props["hurdle"], 35.5f, 13, false).gameObject);
+            Stage(FacilityId.TrainingGear, 3, Prop(a, "Up_Lamp", props["lamp"], 27.5f, 17, false).gameObject);
+            // 훈련 중인 말이 안쪽 잔디에서 대기 (앞에서 E로 타고 트랙을 돌면 같이 훈련)
+            AddRanchHorses("TrainingHorses", PaddockHorses.Mode.Training, new RectInt(29, 7, 9, 9),
+                new[] { new Vector2Int(30, 14), new Vector2Int(32, 14), new Vector2Int(34, 14), new Vector2Int(36, 14), new Vector2Int(30, 8), new Vector2Int(36, 8) }, 6);
+            foreach (var gc in new[] { new Vector2Int(35, 17), new Vector2Int(35, 18), new Vector2Int(35, 19), new Vector2Int(34, 19), new Vector2Int(36, 19) }) keepClearCells.Add(gc);
+            Sign(a.root, "훈련 중인 말을 타고 트랙 3바퀴 = 같이 훈련", new Vector3(33.5f, 3.2f, 0f), 7f, 200, 2.6f);
             AddTrackRunner(a.root, new Rect(27.6f, 5.6f, 11.8f, 11.8f), 4f, 0f);
             AddTrackRunner(a.root, new Rect(27.6f, 5.6f, 11.8f, 11.8f), 3.4f, 20f);
             Npc(a, "Trainer", Looks.Trainer, 33, 19, Vector2Int.down, null, InteractKind.Training, "트레이너 김코치",
@@ -283,15 +324,16 @@ namespace HorseRanch.EditorTools
             Sign(a.root, "훈련장", new Vector3(33.5f, 19.4f + 0.9f, 0f), 2f, 200, 4.2f);
 
             // 교배소
-            BuildingAt(a, "bld_breed", "교배소", 54, 10, 9, 6, -1, C(60, 150, 150), C(240, 236, 224), C(90, 120, 120));
-            Npc(a, "Breeder", Looks.Breeder, 58, 17, Vector2Int.down, null, InteractKind.Breed, "교배소 연구원",
-                "은퇴한 수말과 암말이 있으면 망아지를 얻을 수 있어요.", "부모 능력치가 높을수록 좋은 망아지가 태어나죠.");
+            var breedDoor = BuildingAt(a, "bld_breed", "교배소", 54, 10, 9, 6, 4, C(60, 150, 150), C(240, 236, 224), C(90, 120, 120));
+            Door(a, "Door_Breed", breedDoor, BreedO + new Vector2Int(11, 1), Vector2Int.up);
+            Fill(a, 58, 17, 63, 17, 'r'); Fill(a, 63, 9, 63, 17, 'r'); Fill(a, 58, 9, 63, 9, 'r');   // 북쪽 길에서 동쪽으로 돌아 남쪽 문까지
 
-            // 동쪽 공원 + 연못
-            Fill(a, 69, 9, 77, 15, 'k'); Fill(a, 70, 10, 76, 14, 'v'); BlockRect(a, 70, 10, 76, 14);
-            Fill(a, 66, 18, 68, 20, 'k'); Fill(a, 79, 5, 81, 7, 'k');
-            Pond(a, 70, 10, 76, 14, new Vector2Int(-1, -1));
-            BenchAt(a, 68, 8); BenchAt(a, 78, 16); BenchAt(a, 72, 18);
+            // 동쪽 공원 + 가구점 (호수는 북쪽 연못 하나만)
+            var furnDoor = BuildingAt(a, "bld_furniture", "가구점", 70, 9, 6, 5, 2, C(150, 100, 60), C(236, 222, 196), C(110, 76, 48));
+            Door(a, "Door_Furniture", furnDoor, FurnO + new Vector2Int(8, 1), Vector2Int.up);
+            Fill(a, 63, 8, 72, 8, 'r');
+            Fill(a, 66, 18, 68, 20, 'k'); Fill(a, 79, 5, 81, 7, 'k'); Fill(a, 69, 15, 76, 16, 'k');
+            BenchAt(a, 68, 5); BenchAt(a, 78, 16); BenchAt(a, 72, 18);
             LampAt(a, 80.5f, 12); LampAt(a, 66.5f, 14);
 
             // 숨은 오두막 숲: 밖에선 빽빽한 숲으로만 보이고, 나무 하나가 통과되는 비밀 길 (들어가야 오두막이 보임)
@@ -583,7 +625,10 @@ namespace HorseRanch.EditorTools
             BlockRect(a, 2, 6, 2, 7);
             Interact(a, "Bed", InteractKind.Sleep, "침대 (잠자기)", null, Cells(a, 2, 6, 2, 7), false, G(a, 3, 6), Vector2Int.down);
             Prop(a, "Table", props["table"], 7f, 5f, false, 2, 1); BlockRect(a, 7, 5, 8, 5);
+            Interact(a, "Desk", InteractKind.HomeDesk, "책상 (메모 · 집 꾸미기)", null, Cells(a, 7, 5, 8, 5), false, Vector2Int.zero, Vector2Int.zero);
             ShelfAt(a, 12, 8, (int)SecretId.HomeShelf, BookLines); ShelfAt(a, 13, 8, -1, BookLines);
+            var decor = a.root.gameObject.AddComponent<HomeDecor>();
+            decor.EditorSetup(runner, map, HomeO, new Vector2Int(a.w, a.h), new[] { new Vector2Int(8, 1), new Vector2Int(7, 1), new Vector2Int(9, 1) }, furnitureSprites);
             Prop(a, "Plant", props["plant"], 14.5f, 1, true);
             Npc(a, "Mom", Looks.Mom, 12, 4, Vector2Int.left, new RectInt(HomeO.x + 10, 2, 4, 4), InteractKind.Talk, "엄마",
                 "일찍 자야 내일 경주를 보지!", "돈은 아껴 쓰렴. 마권은 적당히!", "침대에서 자면 하루가 지나간단다.");
@@ -626,6 +671,21 @@ namespace HorseRanch.EditorTools
             var stalls = a.root.gameObject.AddComponent<StallHorses>();
             stalls.EditorSetup(runner, horses, plates, new[] { horseArt.gallopA, horseArt.gallopB });
             HayAt(a, 21, 8, -1); HayAt(a, 22, 6, (int)SecretId.BarnHay); HayAt(a, 1, 2, -1); HayAt(a, 1, 4, -1); HayAt(a, 22, 2, -1);
+            // 마구간 개량 단계별 실내: 1 통로 러그 · 벽등 / 2 화분 · 물통 대신 화분 / 3 트로피 진열대 · 말 조각상 · 샹들리에 불빛
+            var in1 = new GameObject("Upgrade_Stable_In1"); in1.transform.SetParent(a.root, false);
+            foreach (int rx in new[] { 5, 9, 15, 19 }) { var r = PlaceSprite(in1.transform, "Rug", furnitureSprites[4], new Vector3(a.o.x + rx + 0.5f, 3f, 0f), 3f); r.sortingOrder = YSort.GroundOrder + 20; }
+            foreach (int lx in new[] { 4, 12, 20 }) PlaceSprite(in1.transform, "WallLamp", furnitureSprites[2], new Vector3(a.o.x + lx + 0.5f, 10f, 0f), 10f);
+            Stage(FacilityId.StableRoom, 1, in1);
+            var in2 = new GameObject("Upgrade_Stable_In2"); in2.transform.SetParent(a.root, false);
+            Prop(a, "Plant", furnitureSprites[1], 3.5f, 1, false).transform.SetParent(in2.transform, true);
+            Prop(a, "Plant", furnitureSprites[1], 21.5f, 1, false).transform.SetParent(in2.transform, true);
+            Stage(FacilityId.StableRoom, 2, in2);
+            var in3 = new GameObject("Upgrade_Stable_In3"); in3.transform.SetParent(a.root, false);
+            Prop(a, "Trophy", furnitureSprites[6], 8.5f, 1, false).transform.SetParent(in3.transform, true);
+            Prop(a, "Statue", furnitureSprites[7], 16.5f, 1, false).transform.SetParent(in3.transform, true);
+            var glow = PlaceSprite(in3.transform, "Chandelier", props["glow"], new Vector3(a.o.x + 12.5f, 5f, 0f), 0f);
+            glow.color = new Color(1f, 0.85f, 0.5f, 0.35f); glow.transform.localScale = new Vector3(6f, 3f, 1f);
+            Stage(FacilityId.StableRoom, 3, in3);
             Npc(a, "StableKeeper", Looks.StableKeeper, 20, 4, Vector2Int.left, null, InteractKind.Stable, "마구간지기 박씨",
                 "말들은 내가 잘 돌보고 있지. 들여다볼 텐가?", "훈련 마친 말은 푹 쉬게 해. 피로가 쌓이면 경주에서 느려진다네.", "부상당한 말은 치료약부터 먹이게. 무리하면 큰일 나.",
                 "볏짚은 매일 갈아 주지. 근데 구석 더미 하나는 몇 년째 안 건드렸구먼… 허허.");
@@ -639,17 +699,22 @@ namespace HorseRanch.EditorTools
         // =====================================================================
         static void BuildResidences()
         {
+            // 넝마주이 할아버지: 흔들의자 · 고물 더미 · 괘종시계 · 축음기
+            residenceDecor = new[] { 5, 13, 9, 11, 13 };
             BuildResidence(HouseAO, "넝마주이 할아버지 집", TownO + new Vector2Int(28, 51), Looks.Ragpicker, "넝마주이 할아버지", (int)SecretId.Notebook,
                 "젊은이, 남의 집 책장은 함부로 뒤지는 게 아니야… 흠흠.", "버려진 것들 속에 보물이 있는 법이지.", "요즘 쓰레기통도 경쟁이 치열해. 손이 빨라야 해.");
+            residenceDecor = new[] { 14, 6, 7, 6, 1 };   // 은퇴한 기수: 안장 걸이 · 트로피 · 말 조각상
             BuildResidence(HouseBO, "은퇴한 기수의 집", TownO + new Vector2Int(90, 51), Looks.Jockey, "은퇴한 기수",
                 -1, "현역 땐 장거리 전문이었지. 체력 없으면 마지막 코너에서 다 퍼져.", "근성 높은 말은 몸싸움에서 안 밀려.", "출발 게이트에서 반응속도 좋은 말이 한 발 먼저 나가지.");
+            residenceDecor = new[] { 15, 8, 8, 15, 1 };  // 낚시꾼: 낚싯대 걸이 · 어항
             BuildResidence(HouseCO, "낚시꾼의 집", TownO + new Vector2Int(8, 51), Looks.Fisher, "낚시꾼",
-                -1, "북쪽 연못엔 물고기 말고 다른 것도 있어. 오른쪽 아래 구석에서 뭔가 반짝이는 걸 봤거든.", "동쪽 공원 연못은 그냥 개구리 천국이야.", "오늘은 입질이 없네…");
+                -1, "북쪽 연못엔 물고기 말고 다른 것도 있어. 오른쪽 아래 구석에서 뭔가 반짝이는 걸 봤거든.", "연못에서 물수제비 떠 봤어? 내 기록은 아홉 번이야.", "오늘은 입질이 없네…");
+            residenceDecor = new[] { -1, 10, 10, 12, 12 }; residenceGallery = true;   // 화가: 이젤 · 캔버스 더미 · 벽 그림 (책상 앞은 비움)
             residenceExtra = BlackDeskAt;   // 화가의 집에만: 밀 수 있는 책상 밑 암시장 계단
             BuildResidence(HouseDO, "화가의 집", TownO + new Vector2Int(66, 49), Looks.Painter, "화가",
                 -1, "마구간 구석 볏짚 더미… 그림 그리다 보니 거기만 몇 년째 그대로더라.", "광장 분수에 비친 노을이 참 예뻐.", "말 그림을 그려 줄까? 다음에.",
                 "저 책상? 무거워서 안 옮겨. 절대 건드리지 마.", "밤에 아래층에서 무슨 소리가 난다고? 쥐겠지, 쥐.");
-            residenceExtra = null;
+            residenceExtra = null; residenceDecor = null; residenceGallery = false;
         }
 
         static System.Action<Area> residenceExtra;
@@ -914,6 +979,7 @@ namespace HorseRanch.EditorTools
             Door(a, "Exit", G(a, 7, 0), townExit, Vector2Int.down);
             Label(a, "책장", 11, 8.5f); Label(a, "출구", 7, 1.5f);
             if (residenceExtra != null) residenceExtra(a);
+            DecorateResidence(a);
             Finish(a);
         }
 
@@ -942,7 +1008,7 @@ namespace HorseRanch.EditorTools
             Prop(a, "Plant", props["plant"], 1.5f, 1, true); Prop(a, "Plant", props["plant"], 20.5f, 1, true);
             Npc(a, "Shopper", Looks.Town(36), 8, 4, Vector2Int.right, new RectInt(MarketO.x + 2, 1, 18, 5), InteractKind.Talk, "장보는 주민",
                 "황금 귀리 먹인 말이 G1 우승했대!", "여기 김밥 진짜 맛있어.");
-            Door(a, "Exit", G(a, 11, 0), TownO + new Vector2Int(31, 39), Vector2Int.down);
+            Door(a, "Exit", G(a, 11, 0), TownO + new Vector2Int(80, 51), Vector2Int.down);
             Label(a, "분식 노점", 6, 6); Label(a, "사료 가게", 16, 6); Label(a, "출구", 11, 1.5f);
             Finish(a);
         }
@@ -1226,7 +1292,7 @@ namespace HorseRanch.EditorTools
         {
             var water = new List<Vector2Int>();
             for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) if (new Vector2Int(x, y) != secret) water.Add(G(a, x, y));
-            Interact(a, "Pond", InteractKind.Search, "연못", PondLines, water.ToArray(), false, Vector2Int.zero, Vector2Int.zero);
+            Interact(a, "Pond", InteractKind.Lake, "연못 (낚시 · 물수제비 · 말 씻기기)", PondLines, water.ToArray(), false, Vector2Int.zero, Vector2Int.zero);
             if (secret.x < 0) return;
             var it = Interact(a, "PondSecret", InteractKind.Search, "연못", PondLines, new[] { G(a, secret.x, secret.y) }, false, Vector2Int.zero, Vector2Int.zero);
             it.EditorSetParam((int)SecretId.Pond);
@@ -1294,6 +1360,13 @@ namespace HorseRanch.EditorTools
             for (int x = x0; x <= x1; x++) { a.tiles[x, y0] = 'f'; a.tiles[x, y1] = 'f'; }
             for (int y = y0; y <= y1; y++) { a.tiles[x0, y] = 'f'; a.tiles[x1, y] = 'f'; }
             BlockRect(a, x0, y0, x1, y1); // 울타리 안은 말 전용
+        }
+
+        /// <summary>울타리 안을 걸어 다닐 수 있게 풀고, 위쪽 변 gx0~gx1에 출입문(길)을 낸다</summary>
+        static void OpenFence(Area a, int x0, int y0, int x1, int y1, int gx0, int gx1)
+        {
+            for (int x = x0 + 1; x < x1; x++) for (int y = y0 + 1; y < y1; y++) a.block[x, y] = false;
+            for (int x = gx0; x <= gx1; x++) { a.tiles[x, y1] = 'r'; a.block[x, y1] = false; }
         }
 
         /// <summary>
@@ -1407,7 +1480,8 @@ namespace HorseRanch.EditorTools
                 for (int cy = 0; cy < h; cy++)
                     if (mask == null || mask[cx, cy]) a.block[x0 + cx, y0 + cy] = true;
             a.buildings.Add(new KeyValuePairRect(new RectInt(x0, y0, w, h), roof));
-            Sign(a.root, label, new Vector3(a.o.x + x0 + w * 0.5f, a.o.y + y0 + 2.45f, 0f), Mathf.Min(w - 0.4f, label.Length * 0.5f + 0.8f), YSort.Order(a.o.y + y0) + 5, 4.2f);
+            float signY = id == "bld_stadium" ? 3.75f : 2.45f;   // 경기장은 큰 아치 문 위로 (문과 겹치지 않게)
+            Sign(a.root, label, new Vector3(a.o.x + x0 + w * 0.5f, a.o.y + y0 + signY, 0f), Mathf.Min(w - 0.4f, label.Length * 0.5f + 0.8f), YSort.Order(a.o.y + y0) + 5, 4.2f);
             if (doorX < 0) return new Vector2Int(-999, -999);
             a.block[x0 + doorX, y0] = false;
             return G(a, x0 + doorX, y0);
@@ -1606,23 +1680,29 @@ namespace HorseRanch.EditorTools
             horse.AddComponent<CharacterShadow>().EditorSetup(new Vector2(2.4f, 1.6f), new Vector2(0f, -0.58f));
         }
 
-        static void AddPaddockHorses(Rect area)
+        /// <summary>시설 단계 장식 등록 (처음엔 꺼 둠, FacilityVisuals가 켬)</summary>
+        static void Stage(FacilityId f, int level, GameObject go)
         {
-            var go = new GameObject("PaddockHorses");
+            go.SetActive(false);
+            facilityStages.Add(new FacilityVisuals.Stage { facility = f, minLevel = level, target = go });
+        }
+
+        /// <summary>방목장 · 훈련장의 내 말 (칸 단위, 앞에서 E로 타기)</summary>
+        static void AddRanchHorses(string name, PaddockHorses.Mode mode, RectInt area, Vector2Int[] spots, int count)
+        {
+            var go = new GameObject(name);
             go.transform.SetParent(worldRoot, false);
-            var list = new SpriteRenderer[8];
+            var list = new SpriteRenderer[count];
             for (int i = 0; i < list.Length; i++)
             {
                 var h = new GameObject("Horse_" + i);
                 h.transform.SetParent(go.transform, false);
-                h.transform.position = new Vector3(area.x + area.width * (i % 4) / 4f + 0.5f, area.y + (i / 4) * 4f + 0.5f, 0f);
                 h.transform.localScale = new Vector3(0.85f, 0.85f, 1f);
                 list[i] = h.AddComponent<SpriteRenderer>();
                 list[i].sprite = horseArt.gallopA;
                 HorseShadow(h);
             }
-            var ph = go.AddComponent<PaddockHorses>();
-            ph.EditorSetup(runner, area, list, new[] { horseArt.gallopA, horseArt.gallopB });
+            go.AddComponent<PaddockHorses>().EditorSetup(runner, map, mode, area, spots ?? new Vector2Int[0], list, new[] { horseArt.gallopA, horseArt.gallopB });
         }
 
         static void AddTrackRunner(Transform parent, Rect loop, float speed, float startDist)

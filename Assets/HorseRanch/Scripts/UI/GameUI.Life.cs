@@ -59,9 +59,9 @@ namespace HorseRanch
         private bool stepParity;
 
         // 말을 타고 다닐 수 있는 구역 (그 외 실내로 들어가면 말은 마구간으로 돌아감)
-        private static readonly HashSet<string> RideAreas = new HashSet<string> { "목장 마을", "경기장", "깊은 숲", "마구간", "야생마 초원" };
+        private static readonly HashSet<string> RideAreas = new HashSet<string> { "목장 마을", "경기장", "깊은 숲", "마구간", "야생마 초원", "교배소" };
         // 밤 8시 이후 문 닫는 곳
-        private static bool ClosesAtNight(InteractKind k) { return k == InteractKind.Shop || k == InteractKind.Market || k == InteractKind.Bank || k == InteractKind.Breed; }
+        private static bool ClosesAtNight(InteractKind k) { return k == InteractKind.Shop || k == InteractKind.Market || k == InteractKind.Bank || k == InteractKind.Breed || k == InteractKind.FurnitureShop; }
 
         // =====================================================================
         // 시간대

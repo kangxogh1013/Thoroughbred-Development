@@ -78,7 +78,7 @@ namespace HorseRanch
         private string currentArea = "";
 
         /// <summary>지금 코드가 기대하는 씬 버전. 자동 생성 구조가 바뀔 때마다 올린다</summary>
-        public const int RequiredSceneVersion = 51;
+        public const int RequiredSceneVersion = 53;
         [Tooltip("이 씬을 만든 자동 생성 버전 (자동 생성이 채움). 코드보다 낮으면 Tools > HorseRanch > 전체 자동 생성을 다시 실행해야 함")]
         [SerializeField] private int sceneVersion;
         public int SceneVersion { get { return sceneVersion; } }
@@ -92,7 +92,7 @@ namespace HorseRanch
         {
             get
             {
-                bool busy = openWindow >= 0 || dialogue.IsOpen || modal.IsOpen || race.IsPlaying || IsFading || search.IsOpen || title.IsOpen || settings.IsOpen || cutscene.IsOpen || inEnding || (cinema != null && cinema.Playing);
+                bool busy = MemoOpen || openWindow >= 0 || dialogue.IsOpen || modal.IsOpen || race.IsPlaying || IsFading || search.IsOpen || title.IsOpen || settings.IsOpen || cutscene.IsOpen || inEnding || (cinema != null && cinema.Playing);
                 if (busy) { lastBusyFrame = Time.frameCount; return true; }
                 // 대화를 E로 닫은 바로 그 프레임(과 다음 프레임)에 같은 E가 다시 말 걸기로 이어지지 않게
                 return Time.frameCount - lastBusyFrame <= 1;
@@ -333,6 +333,7 @@ namespace HorseRanch
                 dialogue.Show("데모 버전 지원금", "튜토리얼을 끝까지 마치셨네요! 수고하셨어요.\n<b>데모 버전 지원금 " + grant.ToString("N0") + "G</b>를 드립니다.\n<size=80%><color=#566458>말을 사고 훈련시키는 데 보태 쓰세요. 지원금은 한 번만 받을 수 있어요.</color></size>");
             }
             if (cutscene.IsOpen || inEnding) { busyFrame = Time.frameCount; return; }
+            if (UpdateRanch2()) { busyFrame = Time.frameCount; return; }   // 메모장 · 집 꾸미기 Esc
             if (modal.IsOpen || race.IsPlaying || IsFading || dialogue.IsOpen || search.IsOpen || title.IsOpen || settings.IsOpen) { busyFrame = Time.frameCount; return; }
 
             if (openWindow >= 0)
@@ -546,10 +547,11 @@ namespace HorseRanch
         public void Interact(Interactable it, PlayerController p)
         {
             var npc = it.GetComponent<NpcController>();
-            if (npc != null) npc.TalkTo(p.Mover.Cell, 4f);
+            if (npc != null) { npc.TalkTo(p.Mover.Cell, 4f); Game.NoteTalk(it.DisplayName); }   // 대화 · 사람 찾기 의뢰
             if (it.Kind != InteractKind.Door) audioManager.PlaySfx(SfxId.Click);
             var g = Game;
             if (LifeInteract(it, p)) return;   // 밤 영업 종료 · 마구간 말 · 의뢰 게시판 · 기록실 · 말 탄 채 벤치
+            if (Ranch2Interact(it)) return;    // 교배소 · 같이 훈련 · 방목장 · 책상 · 가구점
             string tipKey = TipKey(it.Kind);
             if (tipKey != null && g.MarkTipSeen(tipKey))
             {

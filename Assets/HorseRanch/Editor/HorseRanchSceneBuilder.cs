@@ -949,7 +949,7 @@ namespace HorseRanch.EditorTools
             var host = Stretch(NewRect("Dialogue", root));
             var view = host.gameObject.AddComponent<DialogueView>();
             var box = Panel("Box", host, UITheme.Panel).rectTransform;
-            Place(box, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 24f), new Vector2(1560f, 260f));
+            Place(box, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 24f), new Vector2(1560f, 320f));   // 선택지 6개까지
             box.GetComponent<Image>().raycastTarget = true; // 대화창 뒤 클릭 막기
 
             var tag = Panel("NameTag", box, UITheme.Board).rectTransform;
@@ -971,16 +971,16 @@ namespace HorseRanch.EditorTools
             col.pivot = new Vector2(1f, 0.5f);
             col.offsetMin = new Vector2(-470f, 22f);
             col.offsetMax = new Vector2(-24f, -22f);
-            V(col, 8f, 0, 0, 0, 0, TextAnchor.MiddleCenter);
-            var buttons = new Button[4];
-            var labels = new TMP_Text[4];
-            for (int i = 0; i < 4; i++)
+            V(col, 6f, 0, 0, 0, 0, TextAnchor.MiddleCenter);
+            var buttons = new Button[6];
+            var labels = new TMP_Text[6];
+            for (int i = 0; i < 6; i++)
             {
                 TextMeshProUGUI l;
                 buttons[i] = Btn("Choice_" + i, col, "선택지", UITheme.Panel2, Ink, 19f, out l);
                 l.alignment = TextAlignmentOptions.MidlineLeft;
                 Stretch(l.rectTransform, 18f, 2f, 10f, 2f);
-                LE(buttons[i], -1f, 46f);
+                LE(buttons[i], -1f, 40f);
                 labels[i] = l;
             }
 

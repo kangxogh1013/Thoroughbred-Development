@@ -10,6 +10,10 @@ namespace HorseRanch
     public class WorldMap : MonoBehaviour
     {
         [SerializeField] private WorldArea[] areas;
+        [Tooltip("NPC가 서 있으면 안 되는 칸 (울타리 출입문 등). 문 · 도착 칸 주변은 자동으로 추가")]
+        [SerializeField] private Vector2Int[] keepClearCells;
+        private readonly HashSet<Vector2Int> keepClear = new HashSet<Vector2Int>();
+        private bool keepClearInit;
 
         private readonly Dictionary<Vector2Int, GridMover> occupants = new Dictionary<Vector2Int, GridMover>();
         private readonly Dictionary<Vector2Int, Interactable> interactables = new Dictionary<Vector2Int, Interactable>();
@@ -54,7 +58,34 @@ namespace HorseRanch
         }
 
         // ===== 상호작용 =====
-        public void Register(Interactable it, Vector2Int cell) { interactables[cell] = it; }
+        public void Register(Interactable it, Vector2Int cell)
+        {
+            interactables[cell] = it;
+            // 문: 문 칸 · 앞뒤 칸 · 들어가서 도착하는 칸 주변엔 NPC가 머물지 않게
+            if (it.Kind == InteractKind.Door) { AddClearAround(cell); AddClearAround(it.WarpCell); }
+        }
+
+        private void AddClearAround(Vector2Int c)
+        {
+            keepClear.Add(c);
+            keepClear.Add(c + Vector2Int.up); keepClear.Add(c + Vector2Int.down);
+            keepClear.Add(c + Vector2Int.left); keepClear.Add(c + Vector2Int.right);
+        }
+
+#if UNITY_EDITOR
+        public void EditorSetKeepClear(Vector2Int[] cells) { keepClearCells = cells; }
+#endif
+
+        /// <summary>NPC가 걸어 들어가면 안 되는 칸 (문 앞 · 출입구)</summary>
+        public bool KeepClear(Vector2Int cell)
+        {
+            if (!keepClearInit)
+            {
+                keepClearInit = true;
+                if (keepClearCells != null) foreach (var c in keepClearCells) keepClear.Add(c);
+            }
+            return keepClear.Contains(cell);
+        }
         public void Unregister(Interactable it, Vector2Int cell)
         {
             Interactable cur;

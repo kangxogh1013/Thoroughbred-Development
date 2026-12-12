@@ -46,6 +46,13 @@ namespace HorseRanch
         JailBars,    // 감방 창살 · 간수: 보석금 · 작업 · 탈옥
         JailBed,     // 감방 침대: 자고 다음 날
         TavernTable, // 주점 테이블: 메뉴를 시키면 손님들이 경주 힌트
+        BreedStall,  // 교배소 교배실: 타고 온 말 넣기 / 꺼내기
+        BreedNursery,// 교배소 육아방: 망아지 상태
+        TrainAssist, // 훈련장 허들: 훈련 중인 말과 같이 훈련
+        PastureHay,  // 방목장 건초 더미: 모든 말 먹이 주기
+        HomeDesk,    // 집 책상: 메모 · 집 꾸미기
+        FurnitureShop,// 가구점 주인: 가구 사기 (param = 진열 가구 번호, -1 = 주인)
+        Lake,        // 북쪽 연못: 낚시 · 물수제비 · 말 씻기기 · 살펴보기
     }
 
     /// <summary>

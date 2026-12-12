@@ -53,7 +53,10 @@ namespace HorseRanch
             if (timer > 0f) return;
             timer = UnityEngine.Random.Range(minWait, maxWait);
             var d = Dirs[UnityEngine.Random.Range(0, Dirs.Length)];
-            if (wanderArea.Contains(mover.Cell + d)) mover.TryMove(d, false);
+            var next = mover.Cell + d;
+            // 문 앞 · 울타리 출입구엔 들어가지 않음 (길 막기 방지). 이미 그런 칸에 서 있으면 비켜남
+            bool blockedSpot = mover.Map != null && mover.Map.KeepClear(next) && !mover.Map.KeepClear(mover.Cell);
+            if (wanderArea.Contains(next) && !blockedSpot) mover.TryMove(d, false);
             else mover.Face(d);
         }
 

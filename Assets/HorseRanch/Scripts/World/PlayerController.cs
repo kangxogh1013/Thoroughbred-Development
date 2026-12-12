@@ -54,9 +54,10 @@ namespace HorseRanch
 
             // 바라보는 칸의 대상 → 하단 안내
             facingTarget = mover.IsMoving ? null : map.InteractableAt(mover.Cell + mover.Facing);
-            ui.SetPrompt(facingTarget != null ? facingTarget.DisplayName : null);
+            ui.SetPrompt(facingTarget != null ? facingTarget.DisplayName : mover.IsMoving ? null : ui.EmptyPrompt(mover.Cell + mover.Facing));
 
             if (facingTarget != null && GameInput.Interact) ui.Interact(facingTarget, this);
+            else if (facingTarget == null && !mover.IsMoving && GameInput.Interact) ui.InteractEmpty(mover.Cell + mover.Facing);   // 집 꾸미기
             UpdateArea();
         }
 

@@ -28,7 +28,8 @@ namespace HorseRanch.EditorTools
                 case "bld_shop": DrawShop(px, nt, doorX); break;
                 case "bld_market": DrawMarket(px, nt, doorX); break;
                 case "bld_barn": DrawBarn(px, nt, doorX); break;
-                case "bld_breed": DrawBreed(px, nt); break;
+                case "bld_breed": DrawBreed(px, nt, doorX); break;
+                case "bld_furniture": DrawCottage(px, nt, doorX, roof, C(214, 176, 128), 1); break;
                 case "bld_tavern": DrawTavern(px, nt, doorX); break;
                 case "bld_cabin": DrawCabin(px, nt); break;
                 case "bld_home": DrawCottage(px, nt, doorX, roof, C(238, 222, 192), 0); break;
@@ -472,8 +473,9 @@ namespace HorseRanch.EditorTools
         // ===================================================================
         // 교배소: 나무 마구간 동 + 반문 줄 + 말머리 문장 + 풍향계
         // ===================================================================
-        static void DrawBreed(Px px, Px nt)
+        static void DrawBreed(Px px, Px nt, int doorX)
         {
+            int dc = doorX >= 0 ? doorX * T + 16 : -999;
             int W = px.w, H = px.h;
             var wood = C(186, 140, 96); var green = C(60, 140, 130);
             Planks(px, 0, 0, W, 96, wood, 8);
@@ -481,10 +483,20 @@ namespace HorseRanch.EditorTools
             // 반문 (위는 열리고 아래는 닫힌 마구간 문)
             for (int x = 14; x < W - 30; x += 46)
             {
+                if (Mathf.Abs(x + 15 - dc) < 44) continue;   // 출입문 자리는 비움
                 px.Rect(x, 0, 30, 50, C(120, 84, 54)); px.Rect(x + 2, 0, 26, 26, green);
                 for (int i = 0; i < 26; i++) { px.Set(x + 2 + i, i, C(240, 236, 224)); px.Set(x + 27 - i, i, C(240, 236, 224)); }
                 px.Rect(x + 2, 28, 26, 20, C(50, 34, 22));
                 nt.Rect(x + 2, 28, 26, 20, C(255, 200, 110, 140));
+            }
+            // 출입문 (큰 미닫이 나무문, 열려 있음)
+            if (dc > 0)
+            {
+                px.Rect(dc - 20, 0, 40, 60, C(120, 84, 54));
+                px.Rect(dc - 16, 0, 32, 54, C(60, 40, 26));
+                px.Rect(dc - 34, 2, 16, 52, C(150, 110, 70));   // 옆으로 밀어 둔 문짝
+                for (int i = 0; i < 16; i++) { px.Set(dc - 34 + i, 2 + i * 3, C(120, 84, 54)); }
+                nt.Rect(dc - 16, 0, 32, 54, C(255, 200, 110, 150));
             }
             // 말머리 문장 (간판 위)
             int mx = W / 2;

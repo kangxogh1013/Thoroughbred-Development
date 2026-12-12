@@ -145,6 +145,8 @@ namespace HorseRanch
             if (h == null) { reason = "말이 없습니다"; return false; }
             if (h.retired) { reason = "은퇴마"; return false; }
             if (h.IsTraining) { reason = "훈련 중"; return false; }
+            if (IsFoal(h)) { reason = "아직 망아지"; return false; }
+            if (InBreedRoom(h)) { reason = "교배소에 있음"; return false; }
             if (h.lastRaceDay == State.day) { reason = "오늘 이미 출전"; return false; }
             for (int i = 0; i < State.races.Count; i++)
                 if (i != raceIndex && !State.races[i].done && State.races[i].entryId == h.id) { reason = "다른 경주에 등록됨"; return false; }
@@ -214,6 +216,7 @@ namespace HorseRanch
                     { h.injury = 1; h.injuryDays = 0; AddLog("「" + h.name + "」 중상이 경상으로 호전되었습니다."); }
                 }
             }
+            TickBreedBarn();   // 망아지 성장 · 출산
             GenerateDay();
             if (IsGrandPrixDay(State.day)) AddLog("오늘은 대상경주(G1) 개최일입니다! 상금 " + B.grandPrixPrizeMultiplier + "배.");
             if (B.npcTierDays > 0 && State.day % B.npcTierDays == 0 && State.lastTierNotice != State.day)
@@ -365,6 +368,7 @@ namespace HorseRanch
             if (h.retired) return TrainResult.Retired;
             if (h.IsTraining) { RaiseToast("이미 훈련 중입니다. 게이지가 찰 때까지 기다리세요."); return TrainResult.Busy; }
             if (IsEnteredAnywhere(h.id)) { RaiseToast("경주에 등록된 말은 훈련할 수 없습니다."); return TrainResult.Busy; }
+            if (AtBreedBarn(h)) { RaiseToast(IsFoal(h) ? "아직 어린 망아지입니다." : "교배소에 있는 말입니다."); return TrainResult.Busy; }
             int cost = IsFree(FreeKind.Training) ? 0 : TrainingCost(h, stat);
             if (State.gold < cost) { RaiseToast("훈련비가 부족합니다 (" + Gold(cost) + ")"); return TrainResult.Busy; }
             if (h.injury > 0 && !force) return TrainResult.NeedsConfirm;
@@ -387,6 +391,7 @@ namespace HorseRanch
             h.trainTotal = B.trainDays;
             h.trainBoost = h.nutrient ? 1.5f : 1f;
             h.nutrient = false;
+            h.trainAssist = 0; h.trainAssistDay = -1;
             AddLog("「" + h.name + "」 " + Data.stats[stat].trainingName + " 훈련 시작 (-" + Gold(cost) + ")");
             RaiseChanged();
             return TrainResult.Started;
@@ -397,12 +402,13 @@ namespace HorseRanch
             int k = h.trainStat;
             float cur = h.stats[k];
             // 상한에 가까울수록 성장 둔화, 컨디션·영양제 보정, 피로 70 이상이면 -30%
-            float g = B.trainBaseGain * (1f - cur / (B.statCap + 2f)) * (0.85f + h.condition / 100f * 0.3f) * h.trainBoost * TrainingGearBonus;
+            float g = B.trainBaseGain * (1f - cur / (B.statCap + 2f)) * (0.85f + h.condition / 100f * 0.3f) * h.trainBoost * TrainingGearBonus * AssistMultiplier(h);
             if (h.fatigue >= 70f) g *= 0.7f;
             h.stats[k] = Math.Min(B.statCap, (float)Math.Round((cur + g) * 10f) / 10f);
             h.fatigue = RngUtil.Clamp(h.fatigue + B.fatigueOnTrain * (1f - h.stats[(int)StatType.Durability] * 0.025f), 0f, 100f);
             h.trainStat = -1; h.trainLeft = 0; h.trainBoost = 1f;
-            string msg = "「" + h.name + "」 " + Data.stats[k].displayName + " +" + g.ToString("0.0") + " (훈련 완료)";
+            string msg = "「" + h.name + "」 " + Data.stats[k].displayName + " +" + g.ToString("0.0") + " (훈련 완료" + (h.trainAssist > 0 ? ", 같이 훈련 " + h.trainAssist + "번 보너스" : "") + ")";
+            h.trainAssist = 0;
             if (h.fatigue >= 90f && RngUtil.Next(rng) < B.overworkInjuryChance)
             {
                 h.injury = Math.Max(h.injury, 1); h.injuryDays = 0;
@@ -571,6 +577,7 @@ namespace HorseRanch
             if (h == null) return false;
             if (IsStarter(h)) { RaiseToast("아버지 목장에서 처음 함께한 「" + h.name + "」은(는) 팔 수 없습니다"); return false; }
             if (h.IsTraining || IsEnteredAnywhere(h.id)) { RaiseToast("훈련 중이거나 출전 등록된 말은 팔 수 없습니다"); return false; }
+            if (AtBreedBarn(h)) { RaiseToast("교배소에 있는 말(교배 중 · 망아지)은 팔 수 없습니다"); return false; }
             int price = SellPrice(h);
             State.gold += price;
             State.horses.Remove(h);
@@ -594,11 +601,7 @@ namespace HorseRanch
             State.gold -= B.breedFee;
             var f = MakeHorse(null);
             bool blood = a.thunderBlood || b.thunderBlood;   // 천둥 혈통: 보너스 + 높은 상한, 혈통은 대대로 이어짐
-            for (int i = 0; i < RanchConst.StatCount; i++)
-            {
-                float v = (a.stats[i] + b.stats[i]) * 0.5f * B.foalInherit + RngUtil.Next(rng) * B.foalRandomMax + (blood ? B.thunderFoalBonus : 0f);
-                f.stats[i] = (float)Math.Round(Math.Min(blood ? B.thunderFoalCap : B.foalStatCap, v) * 10f) / 10f;
-            }
+            f.stats = FoalStats(a, b, blood);
             f.thunderBlood = blood;
             State.horses.Add(f);
             a.lastBreedDay = b.lastBreedDay = State.day;

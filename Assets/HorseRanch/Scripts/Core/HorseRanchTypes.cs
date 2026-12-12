@@ -31,7 +31,7 @@ namespace HorseRanch
     /// <summary>날씨 (비 = 진흙 주로, 눈 = 미끄러운 주로)</summary>
     public enum WeatherKind { Sunny = 0, Cloudy = 1, Rain = 2, Snow = 3 }
     /// <summary>주민 의뢰 종류</summary>
-    public enum RequestType { Deliver = 0, Trash = 1, ShowHorse = 2, RaceTop3 = 3, BetHit = 4 }
+    public enum RequestType { Deliver = 0, Trash = 1, ShowHorse = 2, RaceTop3 = 3, BetHit = 4, TalkNpcs = 5, CatchFish = 6, FindNpc = 7 }
     /// <summary>시계가 넘어간 시점 (GameUI가 연출 처리)</summary>
     public enum ClockEvent { None = 0, Evening = 1, Closing = 2, Late = 3, PassOut = 4, Bedtime = 5, Dawn = 6 }
 
@@ -124,6 +124,17 @@ namespace HorseRanch
         [Header("교배")]
         public int breedFee = 3000;
         public int breedCooldown = 5;
+        [Tooltip("교배실에 수말 · 암말을 넣은 뒤 망아지가 태어나기까지 걸리는 날")] public int breedDays = 2;
+        [Tooltip("훈련 중인 말을 타고 훈련장 트랙을 몇 바퀴 돌면 '같이 훈련' 1회")] public int trainAssistLaps = 3;
+        [Tooltip("연못에서 말 씻기기: 컨디션 +")] public float lakeWashCondition = 8f;
+        [Tooltip("연못에서 말 씻기기: 피로 -")] public float lakeWashFatigue = 8f;
+        [Tooltip("물수제비: 새 기록 1번당 보상 골드 (기록 x 이 값)")] public int skipRecordGold = 50;
+        [Tooltip("망아지가 교배소 육아방에서 다 자라기까지 걸리는 날")] public int foalGrowDays = 3;
+        [Tooltip("망아지 스탯 랜덤 폭의 아래쪽 (음수 = 부모보다 낮게 나올 수도 있음)")] public float foalRandomMin = -2.5f;
+        [Tooltip("같이 훈련한 날 1번마다 훈련 성장량 +비율")] public float trainAssistBonus = 0.25f;
+        [Tooltip("같이 훈련하면 흐르는 시간 (분)")] public int trainAssistMinutes = 60;
+        [Tooltip("방목장 건초: 모든 말 컨디션 +")] public float pastureFeedCondition = 6f;
+        [Tooltip("방목장 건초: 모든 말 피로 -")] public float pastureFeedFatigue = 6f;
         public float foalInherit = 0.6f;
         public float foalRandomMax = 3f;
         public float foalStatCap = 15f;
@@ -404,6 +415,10 @@ namespace HorseRanch
         public bool nutrient;
         public bool retired;
         public int lastBreedDay = -99;
+        [Tooltip("망아지: 다 자라기까지 남은 날 (0 = 다 큰 말)")] public int foalDays;
+        [Tooltip("연못에서 마지막으로 씻긴 날")] public int washDay = -1;
+        [Tooltip("이번 훈련에서 같이 훈련한 날 수")] public int trainAssist;
+        [Tooltip("마지막으로 같이 훈련한 날")] public int trainAssistDay = -1;
         public bool tack;
         public int lastRaceDay = -1;
         public int grandPrixWins;
@@ -523,6 +538,15 @@ namespace HorseRanch
         [Tooltip("새벽 2시를 암시장에서 맞아 밤샘 중 (아침 6시까지 시간이 계속 흐름)")] public bool stayingUp;
         [Tooltip("튜토리얼 단계 번호 체계 (2 = 은행 · 마권 2장 · 교환소 순서)")] public int tutorialVersion;
         [Tooltip("데모 버전 지원금을 이미 받았는지 (한 번만)")] public bool demoGrantGiven;
+        [Tooltip("교배소 교배실에 넣어 둔 말 id (최대 2)")] public List<int> breedRoom = new List<int>();
+        [Tooltip("망아지가 태어나는 날 (0 = 교배 중 아님)")] public int breedDueDay;
+        [Tooltip("방목장 건초를 준 날")] public int pastureFedDay = -1;
+        [Tooltip("집 책상 메모")] public string memo = "";
+        [Tooltip("물수제비 최고 기록 (튄 횟수)")] public int skipRecord;
+        [Tooltip("오늘 물수제비 던진 횟수")] public int skipsToday;
+        public int skipDay = -1;
+        [Tooltip("가진 가구 (번호별 개수)")] public List<int> furniture = new List<int>();
+        [Tooltip("집에 놓은 가구")] public List<PlacedFurniture> placedFurniture = new List<PlacedFurniture>();
         public int deadCount;
         public bool[] specialists = new bool[RanchConst.StatCount];
         public int[] achievementDays = new int[RanchConst.AchievementCount]; // 0 = 미달성
@@ -614,8 +638,17 @@ namespace HorseRanch
 
     /// <summary>주민 의뢰 1건 (게시판 제안 + 수락한 것)</summary>
     [Serializable]
+    public class PlacedFurniture
+    {
+        public int id;
+        public int x, y;   // 집 안 칸 (구역 기준)
+    }
+
+    [Serializable]
     public class RequestData
     {
+        public List<string> talked = new List<string>();   // 대화 의뢰: 이미 말 건 사람
+        public string target;                              // 사람 찾기 의뢰: 찾아갈 사람
         public int id;
         public int type;                // RequestType
         public string giver;
